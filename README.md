@@ -20,7 +20,7 @@ GitHub runs `.github/workflows/refresh.yml`, which reads AEMO's public files, wo
 | Availability to the end of tomorrow | `PDPASA_DUIDAvailability`, every half hour |
 | Availability for the coming week | `STPASA_DUIDAvailability`, every hour |
 | Outages out to three years | `MTPASA_DUIDAvailability`, Monday to Saturday |
-| Names, owners, fuels and sizes | AEMO's register in the monthly data archive |
+| Names, companies, fuels and sizes | AEMO's register in the monthly data archive |
 
 Wind and solar farms don't report availability to AEMO, so they have output but no return dates.
 
@@ -28,7 +28,7 @@ The `data` branch only ever holds the latest copy:
 
 | File | What's in it |
 |---|---|
-| `units.json` | Who's who: station, owner, state, fuel, size |
+| `units.json` | Who's who: station, company, state, fuel, size |
 | `now.json` | Each unit's output and status, and recent changes |
 | `outages.json` | Every outage and limit that is listed |
 | `traces.json` | The last 24 hours of output, every 20 minutes |

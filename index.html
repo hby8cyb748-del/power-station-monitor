@@ -218,7 +218,7 @@ dt, dd { padding: 5px 0; border-bottom: 1px solid var(--rule); } dt { color: var
     <p class="note" id="starred"></p>
     <div class="find">
       <div class="tools">
-        <div class="field"><input type="search" id="q" aria-label="Search by name, owner or AEMO ID" placeholder="Name, owner or AEMO ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+        <div class="field"><input type="search" id="q" aria-label="Search by name, company or AEMO ID" placeholder="Name, company or AEMO ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
         <div class="sift">
           <div class="fuels" id="fuels" role="group" aria-label="Energy source"></div>
           <div class="pick" id="states" role="group" aria-label="State"><button data-state="" aria-pressed="true">All</button><button data-state="NSW" aria-pressed="false">NSW</button><button data-state="QLD" aria-pressed="false">Qld</button><button data-state="VIC" aria-pressed="false">Vic</button><button data-state="SA" aria-pressed="false">SA</button><button data-state="TAS" aria-pressed="false">Tas</button></div>
@@ -238,7 +238,7 @@ dt, dd { padding: 5px 0; border-bottom: 1px solid var(--rule); } dt { color: var
     <p>Return dates come from what each operator tells AEMO will be available: every half hour for the coming week, then every day for three years. They are the operators’ own estimates, and they move. Wind and solar farms don’t report this, so they only show output.</p>
     <p>Limited means well below normal for the time of year: by 50 MW or more for a large unit, or a fifth of its size for a small one. Off by choice means the operator isn’t running the unit for now but can call it back. Gas, hydro and diesel stations start and stop with demand, so many are often idle.</p>
     <p>Off here only means nothing is being metered. It says nothing about isolation, so check with the station before relying on it.</p>
-    <p>Owners, sizes and fuels come from AEMO’s register, which comes out monthly. A brand new generator shows under its AEMO ID until then.</p>
+    <p>Companies, sizes and fuels come from AEMO’s register, which comes out monthly. The company is the one AEMO deals with, which isn’t always the owner. A brand new generator shows under its AEMO ID until the next register.</p>
     <p>Favourites are saved in this browser only, and some browsers clear them if you don’t open the page for a week. The link from “Copy link for another device” brings them back.</p>
     <p>GitHub reads AEMO about every ten minutes, and sometimes runs late. Times are in your own time zone.</p>
     <p>Not connected with AEMO or the station operators. Data: <a href="https://www.nemweb.com.au/REPORTS/CURRENT/">AEMO NEMWEB</a>. Operators’ own outage pages: <a href="https://www.csenergy.com.au/what-we-do/wholesale-market/outages">CS Energy</a> for Callide and Kogan Creek, <a href="https://cleancoqueensland.com.au/outages/">CleanCo</a> for Swanbank E and Wivenhoe.</p>
@@ -437,7 +437,7 @@ function more(s) {
   const log = live.log.filter((e) => ids.includes(e.unit)).slice(0, 6); if (log.length) box.append(el('h4', '', 'What has changed'), el('ul', 'dates', log.map((e) => change(e, many ? el('b', '', label([byId.get(e.unit)])) : 'It'))));
   const by = (key, say = (v) => v) => { const g = group(s.units, (u) => u[key]); return g.length > 1 ? g.map((us) => `${label(us)}: ${say(us[0][key])}`).join('. ') : say(g[0][0][key]); };
   const lines = ids.map((i) => traces?.mw[i]).filter(Boolean).flatMap((l) => l.filter((v) => v != null)), mean = lines.reduce((t, v) => t + Math.max(0, v), 0) / (lines.length / s.units.length || 1), store = s.units.reduce((t, u) => t + (u.mwh || 0), 0), cells = s.units.filter((u) => u.mwh);
-  const facts = [['Owner', by('owner')], ['Energy', upper(and([...new Set(s.units.map((u) => u.source))]).toLowerCase())], ['Capacity', `${s.cap >= 10 ? whole(s.cap) : s.cap} MW${many ? ` (${s.units.map(cap).join(' + ')})` : ''}`], store && ['Storage', `${whole(store)} MWh, ${(store / size(cells)).toFixed(1)} hours at full output`],
+  const facts = [['Registered to', by('owner')], ['Energy', upper(and([...new Set(s.units.map((u) => u.source))]).toLowerCase())], ['Capacity', `${s.cap >= 10 ? whole(s.cap) : s.cap} MW${many ? ` (${s.units.map(cap).join(' + ')})` : ''}`], store && ['Storage', `${whole(store)} MWh, ${(store / size(cells)).toFixed(1)} hours at full output`],
     lines.length && ['24-hour average', `${mean >= 10 ? whole(mean) : mean.toFixed(1)} MW, ${Math.round((mean / s.cap) * 100)}% of capacity`], ['State', STATES[s.state]], ['Dispatch', by('class', (c) => CLASS[c])], [many ? 'AEMO IDs' : 'AEMO ID', ids.join(', ')]];
   box.append(el('h4', '', 'Details'), el('dl', '', facts.filter((f) => f && f[1]).map(([a, b]) => [el('dt', '', a), el('dd', '', b)]))); return box;
 }

@@ -23,8 +23,8 @@ FUELS = {'Black coal': 'Coal', 'Brown coal': 'Coal', 'Hydro': 'Hydro', 'Wind': '
 # Where AEMO's register is misspelt, out of date or unclear.
 STATION_NAMES = {'CALLIDEC': 'Callide', 'SWANBANK': 'Swanbank E', 'VP': 'Vales Point', 'SNOWY2': 'Upper Tumut', 'ERGT01': 'Eraring Gas Turbine',
                  'FINLEYSF': 'Finley Solar Farm', 'MARYRSF': 'Maryborough Solar Farm', 'WDGPH': 'Western Downs Green Power Hub'}
-SAME_STATION = {'CALLIDEC': 'CALLIDE'}
-UNIT_LABELS = {'CALL_B_1': 'B1', 'CALL_B_2': 'B2', 'CPP_3': 'C3', 'CPP_4': 'C4'}
+SAME_STATION = {'CALLIDEC': 'CALLIDE', 'PTINA220': 'PTINA110'}
+UNIT_LABELS = {'CALL_B_1': 'B1', 'CALL_B_2': 'B2', 'CPP_3': 'C3', 'CPP_4': 'C4', 'POAT110': '110 kV', 'POAT220': '220 kV'}
 UNIT_FUELS = {'ERGT01': 'Diesel oil', 'TULLYSM1': 'Bagasse'}
 KIND = {'UNPLANFORCED': 'forced', 'UNPLANMAINT': 'unplanned maintenance', 'PLANBASIC': 'planned', 'PLANEXTEND': 'planned, extended'}
 
@@ -87,11 +87,13 @@ def tidy(name):
 
 
 def company(name):
-    """The owner's name without the legal ending: no Pty Ltd, and no trust it acts for."""
+    """Who AEMO has the unit registered to, without the legal ending: no Pty Ltd, and no trust it acts for."""
     name = re.sub(r'\s+', ' ', name or '').strip()
     if name.isupper(): name = name.title()
-    name = re.sub(r'\s*\b(?:as (?:the )?trustee|atf)\b.*$', '', name, flags=re.I)
-    return re.sub(r'\s+', ' ', re.sub(r',?\s*\b(?:(?:pty|proprietary)\.? ?(?:ltd|limited)?|p/l|ltd|limited|pl)\b\.?(?=\s|$)', '', name, flags=re.I)).replace(' And ', ' and ').strip()
+    name = re.sub(r'^the trustee for (?:the )?|\s*\(?\b(?:as (?:the )?trustee|atf)\b.*$', '', name, flags=re.I)
+    name = re.sub(r',?\s*\b(?:(?:pty|proprietary)\.? ?(?:ltd|limited)?|p/l|ltd|limited|pl)\b\.?(?=\s|$)', '', name, flags=re.I)
+    name = re.sub(r'\b[A-Z]{6,}\b', lambda m: m[0].capitalize(), name.replace(' And ', ' and '))
+    return re.sub(r'\s+', ' ', name).strip(' (,')
 
 
 def read_register(month):
@@ -413,7 +415,7 @@ def main(out, history=None):
     if not register.get('units'): sys.exit('AEMO’s register could not be read, and none is saved from before.')
     units = {u['id']: u for u in register['units'] if u.get('class') != 'New'}
     # Units are numbered among the ones AEMO still meters, because the register keeps some that have gone.
-    gone = lambda i: state['units'] and state['units'].get(i, {}).get('at', '') < f'{now - DAY * 7:%Y%m%d%H%M}'
+    gone = lambda i: state['units'] and (i not in state['units'] or state['units'][i].get('at', '9') < f'{now - DAY * 7:%Y%m%d%H%M}')
     label([u for u in units.values() if not gone(u['id'])]); label([u for u in units.values() if gone(u['id'])])
     book = {i: Unit(i, f"{u['station']} {u['no']}".strip(), u['fuel'], u['cap']) for i, u in units.items()}
 

@@ -753,6 +753,6 @@
   {"unit": "MUGGALB2", "level": "out", "from": "2026-12-27T22:05+10:00", "back": "2026-12-28T17:00+10:00", "first_seen": "2026-12-28", "first_back": "2026-12-28T17:00+10:00", "told": "2026-12-28T17:00+10:00"},
   {"unit": "TREVALLN", "level": "limited", "from": "2026-12-27", "near": "about", "back": "2027-01-04", "first_seen": "2026-12-28", "first_back": "2027-01-04", "told": "2027-01-04"},
   {"unit": "WEBESS1", "level": "out", "from": "2026-12-27", "near": "about", "back": "2027-01-04", "first_seen": "2026-12-28", "first_back": "2027-01-04", "told": "2027-01-04"},
-  {"unit": "YWPS1", "level": "out", "from": "2026-12-27", "near": "about", "back": "2026-12-29T04:00+10:00", "first_seen": "2026-12-28", "first_back": "2026-12-29T04:00+10:00", "told": "2026-12-29T04:00+10:00"}
+  {"unit": "YWPS1", "level": "out", "from": "2026-12-28T00:50+10:00", "back": "2026-12-29T04:00+10:00", "first_seen": "2026-12-28", "first_back": "2026-12-29T04:00+10:00", "told": "2026-12-29T04:00+10:00"}
  ]
 }
