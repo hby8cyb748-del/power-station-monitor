@@ -180,3 +180,5 @@ time_aest,unit,name,event
 2026-12-27T22:40+10:00,BARKIPS1,Barker Inlet,went offline
 2026-12-28T00:50+10:00,YWPS1,Yallourn W 1,went offline
 2026-12-28T04:10+10:00,BARKIPS1,Barker Inlet,back online after 6 hours
+2026-12-28T06:55+10:00,BARKIPS1,Barker Inlet,went offline
+2026-12-28T06:55+10:00,DDPS1,Darling Downs,went offline
