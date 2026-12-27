@@ -8,13 +8,17 @@ on:
   public: # when the repository is made public
   workflow_dispatch: # the "Run workflow" button
   push:
-    branches: [main]
+    branches: [main, next] # next is for trying changes out: it saves to data-next and never repeats
     paths: ['scripts/**', 'tests/**', '.github/workflows/refresh.yml']
 
 permissions: {}
 
 concurrency: # one refresh at a time, so there is only ever one chain
-  group: refresh
+  group: refresh-${{ github.ref_name }}
+
+env:
+  DATA: ${{ github.ref_name == 'main' && 'data' || 'data-next' }}
+  FILES: units.json now.json outages.json traces.json state.json latest.json # the last one is for the old page, until the new one is up
 
 jobs:
   refresh:
@@ -32,28 +36,28 @@ jobs:
       - name: Read AEMO
         run: |
           mkdir -p out
-          if git fetch -q --depth 1 origin data; then
-            for f in latest.json state.json; do git show "FETCH_HEAD:$f" > "out/$f"; done
+          if git fetch -q --depth 1 origin "$DATA" || git fetch -q --depth 1 origin data; then
+            for f in $FILES; do git show "FETCH_HEAD:$f" > "out/$f" 2>/dev/null || rm -f "out/$f"; done
           fi
           python3 scripts/refresh.py out history.csv
 
       - name: Save
-        if: ${{ !cancelled() && hashFiles('out/latest.json') != '' }}
+        if: ${{ !cancelled() && hashFiles('out/now.json') != '' }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # The data branch only ever holds the latest copy, so the repository stays small.
-          tree=$(for f in latest.json state.json; do printf '100644 blob %s\t%s\n' "$(git hash-object -w "out/$f")" "$f"; done | git mktree)
-          git push -q -f origin "$(git commit-tree "$tree" -m 'Latest data'):refs/heads/data"
-          # Events are kept for good in history.csv.
-          git add history.csv 2>/dev/null || exit 0
+          tree=$(for f in $FILES; do printf '100644 blob %s\t%s\n' "$(git hash-object -w "out/$f")" "$f"; done | git mktree)
+          git push -q -f origin "$(git commit-tree "$tree" -m 'Latest data'):refs/heads/$DATA"
+          # Once a day, the day's events are kept for good in history.csv.
+          [ "$GITHUB_REF_NAME" = main ] && git add history.csv 2>/dev/null || exit 0
           git diff --cached --quiet && exit 0
-          git commit -q -m "$(tail -n 1 history.csv | cut -d, -f3- | tr ',' ' ')"
+          git commit -q -m "Events to $(TZ=Australia/Brisbane date '+%-d %B %Y')"
           git push -q origin HEAD:main || { git pull -q --rebase origin main && git push -q origin HEAD:main; }
 
   again:
     needs: refresh
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref_name == 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
