@@ -17,8 +17,6 @@ concurrency:
 
 jobs:
   refresh:
-    # Private repositories have a monthly limit of free minutes, so the timer only counts once this one is public.
-    if: ${{ github.event_name != 'schedule' || !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
