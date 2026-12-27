@@ -19,8 +19,8 @@ FUELS = {'Black coal': 'Coal', 'Brown coal': 'Coal', 'Hydro': 'Hydro', 'Wind': '
          'Natural Gas (Pipeline)': 'Gas', 'Coal seam methane': 'Gas', 'Coal mine waste gas': 'Gas', 'Landfill biogas methane': 'Gas',
          'Diesel oil': 'Diesel', 'Kerosene - non aviation': 'Diesel', 'Bagasse': 'Biomass', 'Biomass and industrial materials': 'Biomass'}
 # Where AEMO's register is misspelt, out of date or unclear.
-STATION_NAMES = {'CALLIDEC': 'Callide', 'SWANBANK': 'Swanbank E', 'VP': 'Vales Point', 'SNOWY2': 'Upper Tumut', 'ERGT01': 'Eraring gas turbine',
-                 'FINLEYSF': 'Finley Solar Farm', 'MARYRSF': 'Maryborough Solar Farm'}
+STATION_NAMES = {'CALLIDEC': 'Callide', 'SWANBANK': 'Swanbank E', 'VP': 'Vales Point', 'SNOWY2': 'Upper Tumut', 'ERGT01': 'Eraring Gas Turbine',
+                 'FINLEYSF': 'Finley Solar Farm', 'MARYRSF': 'Maryborough Solar Farm', 'WDGPH': 'Western Downs Green Power Hub'}
 SAME_STATION = {'CALLIDEC': 'CALLIDE'}
 UNIT_LABELS = {'CALL_B_1': 'B1', 'CALL_B_2': 'B2', 'CPP_3': 'C3', 'CPP_4': 'C4'}
 UNIT_FUELS = {'ERGT01': 'Diesel oil', 'TULLYSM1': 'Bagasse'}
@@ -76,16 +76,18 @@ def tidy(name):
     if name.isupper(): name = name.title()
     name = re.sub(r'\s*\((?:BESS|[^)]*Pumps)\)', '', name, flags=re.I)
     name = re.sub(r'''["']([A-Z])["']''', r'\1', name)
-    name = re.sub(r'(?:battery )?energy storage system|\bBESS(?=\d|\b)', 'battery ', name, flags=re.I)
-    name = re.sub(r'(?:hydro )?power (?:station|plant)\b', '', name, flags=re.I)
+    name = re.sub(r'(?:battery )?energy storage system|\bBESS(?=\d|\b)', 'Battery ', name, flags=re.I)
+    name = re.sub(r'(?:hydro )?power (?:station|plant)\b|gas turbine(?: station)?$', '', name, flags=re.I)
     name = re.sub(r'windfarm', 'Wind Farm', re.sub(r',? units .*$', '', name, flags=re.I), flags=re.I)
-    return re.sub(r'\s+', ' ', name).strip()
+    return re.sub(r'\s+', ' ', name.replace(' And ', ' and ')).strip()
 
 
 def company(name):
+    """The owner's name without the legal ending: no Pty Ltd, and no trust it acts for."""
     name = re.sub(r'\s+', ' ', name or '').strip()
     if name.isupper(): name = name.title()
-    return re.sub(r'[ ,]+(?:\(?(?:pty|proprietary)\.? )?(?:ltd|limited)\.?\)?$', '', name, flags=re.I)
+    name = re.sub(r'\s*\b(?:as (?:the )?trustee|atf)\b.*$', '', name, flags=re.I)
+    return re.sub(r'\s+', ' ', re.sub(r',?\s*\b(?:(?:pty|proprietary)\.? ?(?:ltd|limited)?|p/l|ltd|limited|pl)\b\.?(?=\s|$)', '', name, flags=re.I)).replace(' And ', ' and ').strip()
 
 
 def read_register(month):
@@ -113,15 +115,16 @@ def read_register(month):
         made = [sets[g] for g in parts[duid][max(parts[duid])] if g in sets] if parts[duid] else []
         source = [UNIT_FUELS[duid]] if duid in UNIT_FUELS else sorted({g['CO2E_ENERGY_SOURCE'] for g in made} - {''})
         d = detail.get(duid, {})
-        cap = number(d.get('MAXCAPACITY')) or number(d.get('REGISTEREDCAPACITY')) or 0
+        # A farm or battery is registered at the size of its equipment, but can only send out its maximum capacity.
+        sizes = [number(d.get(k)) or 0 for k in ('REGISTEREDCAPACITY', 'MAXCAPACITY')]
+        firm = s['DISPATCHTYPE'] == 'GENERATOR' and s['SCHEDULE_TYPE'] == 'SCHEDULED'; cap = sizes[0] if firm and sizes[0] else sizes[1] or sizes[0]
         store = number(d.get('MAXSTORAGECAPACITY')) or sum(number(g.get('MAXSTORAGECAPACITY')) or 0 for g in made)
         fuel = 'Battery' if s['DISPATCHTYPE'] == 'BIDIRECTIONAL' else FUELS.get(source[0], 'Other') if source else 'Other'
         units.append({'id': duid, 'site': SAME_STATION.get(s['STATIONID'], s['STATIONID']), 'station': STATION_NAMES.get(s['STATIONID']) or tidy(site),
                       'state': s['REGIONID'].rstrip('1'), 'fuel': fuel, 'source': ' and '.join(x.replace(' (Pipeline)', '').replace(' - non aviation', '').replace(' Storage', '') for x in source) or fuel,
                       'owner': company(owners.get(s['PARTICIPANTID'], {}).get('NAME') or s['PARTICIPANTID']), 'cap': round(cap, 1),
                       'mwh': round(store) if fuel == 'Battery' and store else None, 'class': s['SCHEDULE_TYPE'].capitalize()})
-    label(units)
-    return {'units': sorted(units, key=lambda u: (u['station'], u['site'], u['no'].zfill(4), u['id'])), 'others': sorted(others)}
+    return {'units': sorted(units, key=lambda u: (u['station'], u['site'], u['id'])), 'others': sorted(others)}
 
 
 def label(units):
@@ -129,7 +132,7 @@ def label(units):
     groups = collections.defaultdict(list)
     for u in units: groups[u['site']].append(u)
     for mine in groups.values():
-        digits = {u['id']: (re.search(r'(\d+)$', u['id']) or [0, ''])[1].lstrip('0') for u in mine}
+        digits = {u['id']: (re.search(r'(\d+)$', u['id']) or [0, '1'])[1].lstrip('0') for u in mine}
         for u in mine:
             n, alike = digits[u['id']], [x for x in mine if x['fuel'] == u['fuel']]
             if len(mine) == 1: u['no'] = ''
@@ -286,6 +289,8 @@ def level(part, u, daily):
     if state == 'RETIRED' and not part.exact: return 'retired'
     if part.available < on_at(u.cap): return {'INACTIVERESERVE': 'reserve', 'MOTHBALLED': 'mothballed'}.get(state, 'out')
     if u.fuel == 'Coal' and part.offered is False: return 'reserve'
+    # Hydro stations and batteries offer less when water or charge is short, which is not a fault.
+    if u.fuel in ('Hydro', 'Battery') and not state.startswith('DERATING'): return 'ok'
     return 'limited' if usual(daily, part.start, u.cap) - part.available >= cut_at(u.cap) else 'ok'
 
 
@@ -346,6 +351,32 @@ def follow(state, found, book, now):
                 record(state, iso(now), book[s['unit']], f"outage of {say(s['from'])} to {say(s['back'])} is no longer listed")
 
 
+def look_back(state, book, now):
+    """Once only: find when the outages already listed began, and when they were first due to end, from half a year of weekly files."""
+    files = listing('MTPASA_DUIDAvailability'); sunday = (now - DAY * ((now.weekday() + 1) % 7)).replace(hour=0, minute=0)
+    active = [s for s in state['spells'] if s['level'] in ('out', 'limited', 'mothballed') and s['first_seen'] == iso(now)[:10]]
+    some = {s['unit']: book[s['unit']] for s in active}
+    for s in active: s['edge'] = s['from'][:10] <= iso(now)[:10]  # under way, so it may have begun before what we know
+    for week in range(26):
+        start = sunday - DAY * 7 * week; runs = [r for r in files if r < f'{start:%Y%m%d}0000']
+        if not runs or not active: break
+        listed, first = days(files[runs[-1]], some), str(start.date())
+        for s in list(active):
+            daily, u, chains = listed.get(s['unit'], []), book[s['unit']], []
+            for a, b, mw, *_ in daily:
+                if mw is None or (mw >= on_at(u.cap) if s['level'] != 'limited' else mw < on_at(u.cap) or usual(daily, day_start(a), u.cap) - mw < cut_at(u.cap)): continue
+                if chains and chains[-1][1] == a: chains[-1][1] = b
+                else: chains.append([a, b])
+            known = s['from'][:10]
+            c = next((c for c in chains if c[0] <= (s['back'] or '9999-12-31')[:10] and c[1] >= known), None)
+            if not c: s.pop('edge'); active.remove(s); continue
+            if s['edge'] and c[0] < known or not week and s['edge']: s['from'] = min(c[0], known); s['edge'] = c[0] == first
+            else: s['edge'] = False
+            s['first_back'], s['first_seen'] = None if c[1] == daily[-1][1] else c[1], str(stamp_time(runs[-1]).date())
+    for s in active:
+        if s.pop('edge'): s['before'] = True  # it began before the oldest file we looked at
+
+
 def status(u, me, parts, spells, daily, now):
     """One word for the unit now, and when that is due to change."""
     here = parts[0] if parts and parts[0].start <= now + HALF else None
@@ -392,6 +423,9 @@ def main(out, history=None):
             except Exception as e: print(f'No register for {m:%Y-%m}: {e}')
     if not register.get('units'): sys.exit('AEMO’s register could not be read, and none is saved from before.')
     units = {u['id']: u for u in register['units'] if u.get('class') != 'New'}
+    # Units are numbered among the ones AEMO still meters, because the register keeps some that have gone.
+    gone = lambda i: state['units'] and state['units'].get(i, {}).get('at', '') < f'{now - DAY * 7:%Y%m%d%H%M}'
+    label([u for u in units.values() if not gone(u['id'])]); label([u for u in units.values() if gone(u['id'])])
     book = {i: Unit(i, f"{u['station']} {u['no']}".strip(), u['fuel'], u['cap']) for i, u in units.items()}
 
     try: read_output(state, traces, book, now)
@@ -406,9 +440,12 @@ def main(out, history=None):
     for i in live.keys() & book.keys():
         daily = day_list(i, state)
         top = max([d[2] for d in daily if d[2]], default=0)
-        if top: units[i]['cap'] = round(top); book[i] = book[i]._replace(cap=top)
+        if top > units[i]['cap']: units[i]['cap'] = round(top); book[i] = book[i]._replace(cap=top)
         parts = timeline(i, state, now, daily); plan[i] = (daily, parts); found += windows(book[i], parts, daily, now)
     follow(state, found, book, now)
+    if not state.get('looked_back'):
+        try: look_back(state, book, now); state['looked_back'] = True
+        except Exception as e: print(f'Could not look back: {e}')
     mine = collections.defaultdict(list)
     for s in state['spells']: mine[s['unit']].append(s)
 
@@ -417,7 +454,7 @@ def main(out, history=None):
         me = state['units'][i]; mw = me['mw'] if me['at'] >= fresh else None
         row = {'mw': None if mw is None else round(mw) if abs(mw) >= 10 else round(mw, 1), 'since': me.get('since'), 'since_day': me.get('since_day'),
                **status(book[i], {**me, 'mw': mw}, plan[i][1], mine[i], plan[i][0], now)}
-        rows[i] = {k: v for k, v in row.items() if v not in (None, False, '')}
+        rows[i] = {k: v for k, v in row.items() if v is not None and v is not False}
     # Units that started after the last register came out: shown by their AEMO ID until the next one.
     extra = [{'id': i, 'site': i, 'station': i, 'no': '', 'state': '', 'fuel': 'Other', 'source': 'Not in AEMO’s register yet', 'owner': '', 'cap': round(max(abs(v or 0) for v in traces['mw'].get(i, [0]))) or 1, 'mwh': None, 'class': 'New'}
              for i in live.keys() - book.keys() - set(register['others'])]

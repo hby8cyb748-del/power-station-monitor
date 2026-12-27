@@ -92,7 +92,7 @@ class Refresh(unittest.TestCase):
     def test_register(self):
         now = T('2026-11-04 12:00'); u = self.run_at(now, self.site(now, extra={'NEWWF1': 40})); names = {i: f"{x['station']} {x['no']}".strip() for i, x in self.units.items()}
         self.assertEqual([names[i] for i in ('BW03', 'ER01', 'VP6', 'CALL_B_1', 'CPP_3', 'SWAN_E', 'TORRB2')], ['Bayswater 3', 'Eraring', 'Vales Point', 'Callide B1', 'Callide C3', 'Swanbank E', 'Torrens Island'])
-        self.assertEqual([names[i] for i in ('LGAPBS1', 'LGAPWF2', 'WDBESS1')], ['Lincoln Gap Wind Farm Battery', 'Lincoln Gap Wind Farm Wind 2', 'Western Downs battery'])
+        self.assertEqual([names[i] for i in ('LGAPBS1', 'LGAPWF2', 'WDBESS1')], ['Lincoln Gap Wind Farm Battery', 'Lincoln Gap Wind Farm Wind 2', 'Western Downs Battery'])
         b = self.units['WDBESS1']; self.assertEqual((b['fuel'], b['mwh'], b['state'], b['owner'], b['cap']), ('Battery', 510, 'QLD', 'AGL Macquarie', 255))
         self.assertEqual((self.units['NEWWF1']['class'], u['NEWWF1']['status']), ('New', 'running'))
 
@@ -143,6 +143,14 @@ class Refresh(unittest.TestCase):
         now = T('2026-11-04 12:00'); self.run_at(now, self.site(now)); later = T('2026-11-05 11:00'); self.run_at(later, self.site(later, {'BW03': lambda t: 100}))
         self.assertTrue(all(len(line) == len(self.traces['at']) for line in self.traces['mw'].values())); self.assertGreaterEqual(self.traces['at'][0], '202611041100')
         self.assertEqual((self.traces['mw']['BW03'][0], self.traces['mw']['BW03'][-1]), (680, 100))
+
+    def test_looks_back_once_for_outages_already_under_way(self):
+        now = T('2026-11-04 12:00'); gone = lambda t: (0, 0, 0)  # a Wednesday
+        plan = lambda first, back: {'BW03': lambda d: (0, 'OUTAGEUNPLANFORCED', '') if first <= d < back else None}
+        site = self.site(now, {'BW03': lambda t: 0}, {'BW03': gone}, plan('2026-10-14', '2026-12-20'))
+        for sunday, first, back in (('2026-10-25', '2026-10-14', '2026-12-06'), ('2026-10-18', '2026-10-14', '2026-11-29'), ('2026-10-11', '2026-10-14', '2026-11-01'), ('2026-10-04', '2027-01-01', '2027-01-02')):
+            f = plan(first, back); site.days(T(sunday + ' 00:00') - R.HOUR * 6, T(sunday + ' 00:00'), 120, lambda u, d: f.get(u, lambda d: None)(d) or (FULL[u], 'NODERATINGS', ''))
+        u = self.run_at(now, site)['BW03']; self.assertEqual((u['status'], u['from'], u['back'], u['first_back']), ('out', '2026-10-14', '2026-12-20', '2026-11-01'))
 
     def test_first_version_is_carried_over(self):
         now = T('2026-11-04 12:00')
