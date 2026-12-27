@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Power station units</title>
-<meta name="description" content="Which generating units are running at nine NSW and Queensland power stations, and when the others are due back.">
+<meta name="description" content="Live output, outages and return dates for every generator and battery that AEMO meters in the eastern states, with your favourites on one dashboard.">
 <meta name="theme-color" content="#E4E8E6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141D22" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -30,48 +30,62 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 body { background: var(--panel); color: var(--ink); font: 400 15px/1.5 B612, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
-main { max-width: 1120px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right)) 56px max(16px, env(safe-area-inset-left)); }
+main { max-width: 1120px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right)) 56px max(16px, env(safe-area-inset-left)); }
 a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
-h1 { font-size: clamp(25px, 6.6vw, 42px); line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
+h1 { margin-top: 22px; font-size: clamp(25px, 6.6vw, 42px); line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
 h2 { font-size: 19px; line-height: 1.3; }
 section { margin-top: 44px; }
 .note { color: var(--soft); max-width: 68ch; }
-.late { margin-top: 12px; padding-left: 12px; border-left: 4px solid var(--limit); max-width: 60ch; }
-button { font: inherit; color: inherit; }
-.plain { margin-top: 12px; padding: 9px 16px; background: none; border: 1.5px solid currentColor; border-radius: 4px; cursor: pointer; }
+h1 + .note { margin-top: 8px; }
+.late, .offer { margin-top: 12px; padding-left: 12px; border-left: 4px solid var(--limit); max-width: 60ch; }
+.offer { border-color: var(--ink); }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.plain { margin: 12px 10px 0 0; padding: 9px 16px; background: none; border: 1.5px solid currentColor; border-radius: 4px; }
+.link { padding: 8px 0; margin-right: 18px; background: none; border: 0; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* One choice out of a few. */
+.pick { display: inline-flex; max-width: 100%; border: 1.5px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.pick > * { flex: 1 1 auto; padding: 7px 14px; border: 0; background: none; font-size: 14px; line-height: 1.5; text-align: center; text-decoration: none; white-space: nowrap; }
+.pick > [aria-pressed="true"], .pick > [aria-current] { background: var(--ink); color: var(--panel); }
+.pick > :focus-visible { outline-offset: -5px; outline-color: currentColor; }
 
 /* The board: one column per unit, as tall as the unit is big, filled to what it is making now. */
-.board { display: flex; flex-wrap: wrap; gap: 28px 40px; margin-top: 28px; }
+.board { display: flex; flex-wrap: wrap; gap: 28px 40px; margin-top: 24px; }
 .side { flex: 1 1 340px; min-width: 0; }
 .side > p { color: var(--soft); font-size: 13px; }
-.row { display: flex; gap: clamp(9px, 2.2vw, 20px); align-items: flex-end; margin-top: 6px; }
-.station { flex: 1 1 auto; min-width: 0; }
-.station > p { font-size: 11px; line-height: 1.3; margin-top: 3px; padding-top: 4px; border-top: 1.5px solid var(--ink); white-space: nowrap; }
-.bars { display: flex; gap: 3px; align-items: flex-end; height: 148px; }
-.bar { flex: 1 1 0; min-width: 21px; max-width: 30px; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; text-align: center; font-size: 11px; line-height: 1.35; }
-.bar i { display: block; position: relative; height: calc(var(--size) * 108px); background: var(--well); border-radius: 3px 3px 0 0; overflow: hidden; }
+.row { display: flex; flex-wrap: wrap; gap: 16px clamp(9px, 2.6vw, 20px); align-items: flex-end; margin-top: 6px; }
+.station > p { width: min-content; min-width: 100%; height: calc(var(--lines) * 1.3em + 8px); margin-top: 3px; padding-top: 4px; overflow: hidden; border-top: 1.5px solid var(--ink); font-size: 11px; line-height: 1.3; }
+.bars { display: flex; gap: 3px; align-items: flex-end; }
+.bar { flex: 0 0 auto; width: clamp(20px, 5.9vw, 30px); min-width: max-content; padding: 0; border: 0; background: none; text-align: center; font-size: 11px; line-height: 1.35; }
+.bar i { display: block; position: relative; height: max(12px, calc(var(--size) * 108px)); background: var(--well); border-radius: 3px 3px 0 0; overflow: hidden; }
 .bar i::after { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--fill) * 100%); background: var(--run); transition: height .5s; }
-.bar small { font-size: 11px; color: var(--soft); }
-.bar.limited i::after { background: var(--limit); }
-.bar.idle i { background: none; border: 1.5px dashed var(--soft); border-bottom: 0; }
-.bar.out i { background: none; border: 2px solid var(--run); border-bottom: 0; }
-.bar.forced i { border-color: var(--out); background: repeating-linear-gradient(135deg, var(--out) 0 2px, transparent 2px 8px); }
+.bar small { display: block; font-size: 11px; color: var(--soft); }
 .bar[aria-pressed="true"] small { background: var(--ink); color: var(--panel); border-radius: 2px; }
-.key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; padding: 0; list-style: none; font-size: 13px; color: var(--soft); }
+/* How a unit looks, on the board and in the gauges. */
+.limited::after, .limited i::after { background: var(--limit) !important; }
+.charging::after, .charging i::after { background: repeating-linear-gradient(135deg, var(--run) 0 1.5px, transparent 1.5px 4px) !important; }
+i.idle, .idle i { background: none; border: 1.5px dashed var(--soft); }
+i.out, .out i { background: none; border: 2px solid var(--run); }
+i.forced, .forced i { border-color: var(--out); background: repeating-linear-gradient(135deg, var(--out) 0 2px, transparent 2px 8px); }
+.bar i { border-bottom: 0 !important; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; padding: 0; list-style: none; font-size: 13px; color: var(--soft); }
 .key li::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 2px; vertical-align: -1px; background: var(--c, none); border: 1.5px solid var(--c, var(--soft)); }
 .key .k-idle::before { border-style: dashed; }
+.key .k-out::before { border: 2px solid var(--run); }
+.key .k-charging::before { background: repeating-linear-gradient(135deg, var(--run) 0 1.5px, transparent 1.5px 4px); border-color: var(--run); }
 .key .k-forced::before { background: repeating-linear-gradient(135deg, var(--out) 0 1.5px, transparent 1.5px 5px); border-color: var(--out); }
 
 /* One unit's last 24 hours. */
-.unit { margin-top: 18px; padding-top: 14px; border-top: 1.5px solid var(--rule); max-width: 640px; }
-.unit header { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.unit { margin-top: 18px; padding-top: 12px; border-top: 1.5px solid var(--rule); max-width: 640px; }
+.unit header { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; }
 .unit h3 { font-size: 16px; }
-.plot { position: relative; height: 104px; margin-top: 10px; background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat, linear-gradient(var(--ink), var(--ink)) bottom / 100% 1.5px no-repeat; touch-action: pan-y; }
+.plot { position: relative; height: 104px; margin-top: 10px; background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 var(--zero, 100%) / 100% 1.5px no-repeat; touch-action: pan-y; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plot .area { fill: var(--well); } .plot .line { fill: none; stroke: var(--run); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .plot b { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--ink); pointer-events: none; }
-.ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); margin-top: 4px; }
+.ends { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--soft); margin-top: 4px; }
 
 /* Lists */
 .list { list-style: none; padding: 0; margin-top: 10px; border-top: 1.5px solid var(--ink); }
@@ -87,72 +101,145 @@ button { font: inherit; color: inherit; }
 
 /* Outages ahead */
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; }
-.pick { display: flex; border: 1.5px solid var(--ink); border-radius: 4px; overflow: hidden; }
-.pick button { padding: 7px 14px; border: 0; background: none; cursor: pointer; font-size: 14px; }
-.pick button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
-.pick button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
 .ahead { --label: clamp(150px, 42%, 250px); position: relative; margin-top: 14px; }
 .axis { position: relative; height: 22px; margin-left: var(--label); border-bottom: 1.5px solid var(--ink); font-size: 12px; color: var(--soft); }
 .axis span { position: absolute; padding-left: 5px; border-left: 1px solid var(--rule); height: 22px; }
 .spells { list-style: none; padding: 0; }
 .spells li { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); align-items: center; padding: 6px 0; border-bottom: 1px solid var(--rule); } .spells li > div:first-child { padding-right: 12px; }
+.spells li.none { display: block; }
 .spells h3 { font-size: 14px; line-height: 1.35; } .spells p { font-size: 12.5px; line-height: 1.35; color: var(--soft); }
 .track { position: relative; height: 14px; }
 .track i { position: absolute; top: 0; bottom: 0; min-width: 5px; border-radius: 2px; background: var(--c, var(--run)); }
 
 table { width: 100%; max-width: 640px; border-collapse: collapse; margin-top: 10px; border-top: 1.5px solid var(--ink); }
 th, td { text-align: left; font-weight: 400; font-size: 14px; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-td.n, th.n { text-align: right; white-space: nowrap; padding-right: 20px; } thead th { color: var(--soft); font-size: 13px; } tbody th { font-weight: 700; white-space: nowrap; } tbody td:last-child { padding-right: 0; }
+td.n, th.n { text-align: right; white-space: nowrap; padding-right: 20px; } thead th { color: var(--soft); font-size: 13px; } tbody th { font-weight: 700; min-width: 110px; } tbody td:last-child { padding-right: 0; }
 .log > li { grid-template-columns: 7.2em minmax(0, 1fr); padding: 9px 0; } .log time { color: var(--soft); }
 .about p { margin-top: 10px; max-width: 68ch; } .about h2 + p { margin-top: 8px; }
+
+/* All generators. The line under each station is its load gauge: one length per unit, filled to what it is making. */
+.tools { display: contents; }
+.field { display: block; position: sticky; top: 0; z-index: 2; margin-top: 10px; padding: 10px 0; background: var(--panel); }
+.field input { width: 100%; padding: 10px 12px; font-size: 16px; background: none; border: 1.5px solid var(--ink); border-radius: 4px; -webkit-appearance: none; appearance: none; }
+.field input::placeholder { color: var(--soft); opacity: 1; }
+.fuels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 0; margin: 0 -7px; }
+.fuels button { padding: 6px 7px 9px; border: 0; border-radius: 4px; background: none; text-align: left; font-size: 14px; line-height: 1.4; }
+.fuels span { display: block; font-size: 13px; opacity: .8; white-space: nowrap; }
+.fuels i { display: block; height: 6px; margin-top: 4px; background: linear-gradient(currentColor, currentColor) 0 / calc(var(--fill) * 100%) 100% no-repeat, color-mix(in srgb, currentColor 18%, transparent); }
+.fuels button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.sift .pick { display: flex; margin-top: 14px; } .sift .pick > * { padding: 7px 4px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.two label { font-size: 13px; color: var(--soft); }
+.two select { display: block; width: 100%; margin-top: 3px; padding: 8px 10px; font-size: 16px; color: var(--ink); background: var(--panel); border: 1.5px solid var(--ink); border-radius: 4px; }
+.found { margin-top: 22px; }
+.stations { list-style: none; padding: 0; margin: 6px 0 0 -10px; }
+.stations > li { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding-bottom: 12px; content-visibility: auto; contain-intrinsic-size: auto 84px; }
+.stations :focus-visible { outline-offset: -3px; }
+.star { width: 44px; height: 44px; padding: 10px; border: 0; background: none; }
+.star svg { display: block; width: 24px; height: 24px; }
+.star path { fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linejoin: round; }
+.star .full, .star .half { fill: var(--ink); stroke: var(--ink); visibility: hidden; }
+.star[aria-pressed="true"] .full, .star[aria-pressed="mixed"] .half { visibility: visible; }
+.unit .star { width: 34px; padding: 10px 10px 10px 0; }
+.open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; width: 100%; padding: 9px 0 8px; border: 0; background: none; text-align: left; line-height: 1.4; }
+.open b { font-size: 16px; } .open b:nth-child(2) { text-align: right; white-space: nowrap; }
+.open small { font-size: 13px; color: var(--soft); } .open small:nth-child(3) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .open small:nth-child(4) { text-align: right; white-space: nowrap; }
+.open .flag { grid-column: 1 / -1; margin-top: 2px; font-size: 14px; }
+.gauge { grid-column: 2; display: flex; gap: 2px; height: 8px; }
+.gauge i { position: relative; flex: var(--cap) 1 0; min-width: 4px; overflow: hidden; background: var(--well); }
+.gauge i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--fill) * 100%); background: var(--run); }
+.gauge i.idle { border-width: 1px; } .gauge i.out { border-width: 1.5px; }
+.more { grid-column: 1 / -1; display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 10px 0 18px; }
+.more > * { grid-column: 2; min-width: 0; } .more > .star { grid-column: 1; }
+.more h4 { margin-top: 18px; font-size: 15px; }
+.each { padding-bottom: 14px; }
+.each header { display: flex; justify-content: space-between; gap: 14px; padding-top: 9px; } .each header span { white-space: nowrap; }
+.each .plot { height: 52px; margin-top: 8px; }
+.alone .plot { height: 88px; }
+.dates { padding: 0; margin-top: 4px; list-style: none; }
+.dates li { display: grid; grid-template-columns: minmax(0, 11.5em) minmax(0, 1fr); gap: 0 14px; padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+dl { display: grid; grid-template-columns: minmax(0, 8.4em) minmax(0, 1fr); gap: 0 14px; margin-top: 4px; font-size: 14px; }
+dt, dd { padding: 5px 0; border-bottom: 1px solid var(--rule); } dt { color: var(--soft); } dd { overflow-wrap: anywhere; }
+
 @media (min-width: 860px) {
-  .pair { grid-template-columns: 1fr 1fr; } .station > p { font-size: 13px; } .bar, .bar small { font-size: 13px; }
-  .bars { height: 196px; } .bar { max-width: 44px; } .bar i { height: calc(var(--size) * 150px); }
+  main { padding-top: 24px; }
+  .pair { grid-template-columns: 1fr 1fr; } .station > p, .bar, .bar small { font-size: 13px; }
+  .bar { width: 33px; } .bar i { height: max(12px, calc(var(--size) * 150px)); }
+  .find { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0 56px; margin-top: 20px; }
+  .tools { display: block; position: sticky; top: 20px; align-self: start; }
+  .field { position: static; margin: 0; padding: 0 0 12px; }
+  .fuels { grid-template-columns: minmax(0, 1fr); gap: 0; } .fuels button { display: grid; grid-template-columns: 1fr auto; padding: 5px 8px 8px; } .fuels i { grid-column: 1 / -1; }
+  .found { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (forced-colors: active) { .bar i, .gauge i, .fuels i, .track i, .mark, .key li::before { forced-color-adjust: none; } }
 </style>
 </head>
 <body>
 <main>
+  <nav class="pick" aria-label="Views"><a href="#dashboard">Dashboard</a><a href="#all">All generators</a></nav>
   <h1 id="lead">Reading the latest figures</h1>
-  <p class="note" id="read" style="margin-top:8px"></p>
+  <p class="note" id="read"></p>
   <p class="late" id="late" hidden></p>
   <button class="plain" id="again" hidden>Try again</button>
+  <div class="offer" id="offer" hidden><p id="offer-say"></p><button class="plain" id="offer-yes">Use the link’s</button><button class="plain" id="offer-no">Keep mine</button></div>
 
-  <div id="live" hidden>
-    <div class="board" id="board" role="group" aria-label="Units, by station. Choose one for its last 24 hours."></div>
-    <ul class="key" id="key">
-      <li style="--c:var(--run)">Running</li><li style="--c:var(--limit)">Limited</li><li class="k-idle">Off by choice</li><li class="k-forced">Forced out</li>
-    </ul>
-    <div class="unit" id="unit" hidden aria-live="polite">
-      <header><h3 id="u-name"></h3><span id="u-now"></span></header>
-      <p class="note" id="u-say"></p>
-      <div class="plot" id="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area"></path><path class="line"></path></svg><b hidden></b></div>
-      <div class="ends"><span id="u-from"></span><span id="u-top"></span><span>Now</span></div>
+  <div id="view-dashboard" hidden>
+    <p id="own"><button class="link" id="change">Change favourites</button><button class="link" id="copy">Copy link for another device</button></p>
+    <div class="offer" id="link" hidden><label>Copy this link: <input id="link-text" readonly></label></div>
+    <div id="full">
+      <div class="board" id="board" role="group" aria-label="Units, by station. Choose one for its last 24 hours."></div>
+      <ul class="key" id="key">
+        <li data-look="running" style="--c:var(--run)">Running</li><li data-look="limited" style="--c:var(--limit)">Limited</li><li data-look="charging" class="k-charging">Charging</li>
+        <li data-look="idle" class="k-idle">Off by choice</li><li data-look="out" class="k-out">Out as planned</li><li data-look="out forced" class="k-forced">Forced out</li>
+      </ul>
+      <div class="unit" id="unit" hidden></div>
+
+      <div class="pair">
+        <section><h2>Off or limited now</h2><ul class="list" id="now"></ul></section>
+        <section><h2>Coming up in the next 30 days</h2><ul class="list" id="next"></ul></section>
+      </div>
+
+      <section>
+        <div class="head"><h2>Outages ahead</h2><div class="pick" id="months" role="group" aria-label="How far ahead"><button data-months="12" aria-pressed="true">12 months</button><button data-months="36" aria-pressed="false">3 years</button></div></div>
+        <ul class="key"><li style="--c:var(--run)">Planned</li><li style="--c:var(--out)">Forced or unplanned</li><li style="--c:var(--limit)">Limited</li></ul>
+        <div class="ahead"><div class="axis" id="axis" aria-hidden="true"></div><ul class="spells" id="spells"></ul></div>
+      </section>
+
+      <div class="pair">
+        <section><h2>What has changed</h2><ul class="list log" id="log"></ul></section>
+        <section><h2>Every favourite unit</h2><table><thead><tr><th scope="col">Unit</th><th scope="col" class="n">MW now</th><th scope="col">Status</th></tr></thead><tbody id="every"></tbody></table></section>
+      </div>
     </div>
+    <div id="empty" hidden><button class="plain" id="choose">Choose favourites</button><button class="plain" id="first">Use the first nine stations</button></div>
+  </div>
 
-    <div class="pair">
-      <section><h2>Off or limited now</h2><ul class="list" id="now"></ul></section>
-      <section><h2>Coming up in the next 30 days</h2><ul class="list" id="next"></ul></section>
-    </div>
-
-    <section>
-      <div class="head"><h2>Outages ahead</h2><div class="pick" role="group" aria-label="How far ahead"><button data-months="12" aria-pressed="true">12 months</button><button data-months="36" aria-pressed="false">3 years</button></div></div>
-      <ul class="key"><li style="--c:var(--run)">Planned</li><li style="--c:var(--out)">Forced or unplanned</li><li style="--c:var(--limit)">Limited</li></ul>
-      <div class="ahead"><div class="axis" id="axis" aria-hidden="true"></div><ul class="spells" id="spells"></ul></div>
-    </section>
-
-    <div class="pair">
-      <section><h2>What has changed</h2><ul class="list log" id="log"></ul></section>
-      <section><h2>Every unit</h2><table><thead><tr><th scope="col">Unit</th><th scope="col" class="n">MW now</th><th scope="col">Status</th></tr></thead><tbody id="all"></tbody></table></section>
+  <div id="view-all" hidden>
+    <p class="note" id="starred"></p>
+    <div class="find">
+      <div class="tools">
+        <div class="field"><input type="search" id="q" aria-label="Search by name, owner or AEMO ID" placeholder="Name, owner or AEMO ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+        <div class="sift">
+          <div class="fuels" id="fuels" role="group" aria-label="Energy source"></div>
+          <div class="pick" id="states" role="group" aria-label="State"><button data-state="" aria-pressed="true">All</button><button data-state="NSW" aria-pressed="false">NSW</button><button data-state="QLD" aria-pressed="false">Qld</button><button data-state="VIC" aria-pressed="false">Vic</button><button data-state="SA" aria-pressed="false">SA</button><button data-state="TAS" aria-pressed="false">Tas</button></div>
+          <div class="two">
+            <label>Show <select id="show"><option value="">Everything</option><option value="on">Generating now</option><option value="off">Out or limited</option><option value="choice">Off by choice</option><option value="mine">My favourites</option></select></label>
+            <label>Sort <select id="sort"><option value="cap">Biggest first</option><option value="mw">Most output now</option><option value="name">A to Z</option></select></label>
+          </div>
+        </div>
+      </div>
+      <div class="found"><p class="note" id="count" role="status"></p><ul class="stations" id="stations"></ul></div>
     </div>
   </div>
 
   <section class="about">
     <h2>About these figures</h2>
-    <p>Output comes from AEMO’s five-minute readings. Return dates come from what each operator tells AEMO will be available: every half hour for the coming week, then every day for three years. They are the operators’ own estimates, and they move.</p>
-    <p>Limited means at least 50 MW below normal for the time of year. Off by choice means the operator isn’t offering the unit for now but can call it back. Swanbank E and Wivenhoe start and stop with demand, so they are often idle.</p>
+    <p>Output comes from AEMO’s five-minute readings of every generator and battery it meters in NSW, Queensland, Victoria, South Australia and Tasmania. ACT generators are counted under NSW. Rooftop solar isn’t metered this way, and WA and the NT have separate grids.</p>
+    <p>Return dates come from what each operator tells AEMO will be available: every half hour for the coming week, then every day for three years. They are the operators’ own estimates, and they move. Wind and solar farms don’t report this, so they only show output.</p>
+    <p>Limited means well below normal for the time of year: by 50 MW or more for a large unit, or a fifth of its size for a small one. Off by choice means the operator isn’t running the unit for now but can call it back. Gas, hydro and diesel stations start and stop with demand, so many are often idle.</p>
     <p>Off here only means nothing is being metered. It says nothing about isolation, so check with the station before relying on it.</p>
+    <p>Owners, sizes and fuels come from AEMO’s register, which comes out monthly. A brand new generator shows under its AEMO ID until then.</p>
+    <p>Favourites are saved in this browser only, and some browsers clear them if you don’t open the page for a week. The link from “Copy link for another device” brings them back.</p>
     <p>GitHub reads AEMO about every ten minutes, and sometimes runs late. Times are in your own time zone.</p>
     <p>Not connected with AEMO or the station operators. Data: <a href="https://www.nemweb.com.au/REPORTS/CURRENT/">AEMO NEMWEB</a>. Operators’ own outage pages: <a href="https://www.csenergy.com.au/what-we-do/wholesale-market/outages">CS Energy</a> for Callide and Kogan Creek, <a href="https://cleancoqueensland.com.au/outages/">CleanCo</a> for Swanbank E and Wivenhoe.</p>
   </section>
@@ -160,21 +247,30 @@ td.n, th.n { text-align: right; white-space: nowrap; padding-right: 20px; } thea
 
 <script>
 // On GitHub Pages the figures come from this repository's data branch. Anywhere else they sit beside the page.
-const [owner, , host] = [location.hostname.split('.')[0], 0, location.hostname.endsWith('.github.io')];
-const DATA = host ? `https://raw.githubusercontent.com/${owner}/${location.pathname.split('/')[1]}/data/latest.json` : 'latest.json';
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.filter((k) => k != null && k !== '')); return n; };
+const DATA = location.hostname.endsWith('.github.io') ? `https://raw.githubusercontent.com/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}/data/` : '';
+const FIRST = 'BW01 BW02 BW03 BW04 ER01 ER02 ER03 ER04 VP5 VP6 MP1 MP2 CALL_B_1 CALL_B_2 CPP_3 CPP_4 KPP_1 MPP_1 MPP_2 SWAN_E W/HOE#1 W/HOE#2'.split(' '); // favourites to start with
+const STATES = { NSW: 'New South Wales', QLD: 'Queensland', VIC: 'Victoria', SA: 'South Australia', TAS: 'Tasmania', '': 'New to AEMO' };
+const SHORT = { ...STATES, NSW: 'NSW', QLD: 'Qld', VIC: 'Vic', SA: 'SA', TAS: 'Tas' };
+const FUELS = ['Coal', 'Gas', 'Hydro', 'Wind', 'Solar', 'Battery', 'Diesel', 'Other'];
 const HOUR = 36e5, DAY = 24 * HOUR;
-let data = null, chosen = null, months = 12;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.flat(3).filter((k) => k != null && k !== '' && k !== false)); return n; };
+const button = (cls, key, ...kids) => { const b = el('button', cls, ...kids); b.type = 'button'; b.dataset.k = key; return b; };
+let live, register, outages, traces;                       // the four files
+let units = [], byId = new Map(), sites = new Map();       // what they add up to
+let chosen = null, months = 12;
 
 // ---- Dates ----
 const exact = (s) => s.length > 10;                                              // a half hour, not just a day
 const at = (s) => new Date(exact(s) ? s : s + 'T00:00:00');
-const show = (d, o) => new Intl.DateTimeFormat('en-AU', o).format(d);
-const far = (d) => Math.abs(d - Date.now()) > 300 * DAY;                         // give the year only where it could be mistaken
+const formats = {};
+const show = (d, o) => (formats[JSON.stringify(o)] ??= new Intl.DateTimeFormat('en-AU', o)).format(d);
+const far = (d) => Math.abs(d - Date.now()) > 180 * DAY;                         // give the year only where it could be mistaken
 const clock = (d) => show(d, { hour: 'numeric', ...(d.getMinutes() ? { minute: '2-digit' } : {}), hour12: true });
 const day = (s, o = {}) => { const d = at(s); return show(d, { day: 'numeric', month: 'short', ...(far(d) ? { year: 'numeric' } : {}), ...o }).replace(',', ''); };
 const when = (s) => (exact(s) ? `${day(s, { weekday: 'short' })}, ${clock(at(s))}` : day(s));
+const today = (d) => d.toDateString() === new Date().toDateString();
+const brief = (s) => (exact(s) && today(at(s)) ? `${clock(at(s))} today` : day(s));
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const away = (s) => {
   const gap = at(s) - Date.now(), days = Math.round((at(s).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / DAY);
@@ -183,118 +279,254 @@ const away = (s) => {
   return days === 0 ? 'today' : `in ${plural(days, 'day')}`;
 };
 const span = (a, b) => {
+  if (at(a) <= Date.now()) return b ? `Now – ${day(b)}` : 'Now, no end date';
   if (!b) return `From ${when(a)}`;
   if (exact(a) && exact(b) && day(a) === day(b)) return `${when(a)} – ${clock(at(b))}`;
-  return `${day(a)} – ${day(b)}`;
+  return `${day(a, at(a).getFullYear() === at(b).getFullYear() ? { year: undefined } : {})} – ${day(b)}`;
 };
 
 // ---- Words ----
+const whole = (v) => Math.round(v).toLocaleString('en-AU');
+const cap = (u) => (u.cap >= 10 ? whole(u.cap) : String(u.cap));
+const making = (u) => u.status === 'running' || u.status === 'limited';
+const total = (us) => us.reduce((t, u) => t + Math.max(0, u.mw || 0), 0);
+const now = (u) => (u.cap < 30 ? u.mw : Math.round(u.mw));                       // a big unit doesn't need decimals
+const kind = (u) => (FUELS.includes(u.fuel) ? u.fuel : 'Other');
+const size = (us) => us.reduce((t, u) => t + u.cap, 0);
+const natural = (u) => u.fuel === 'Wind' || u.fuel === 'Solar';
+const lower = (s) => s[0].toLowerCase() + s.slice(1), upper = (s) => s[0].toUpperCase() + s.slice(1);
+const and = (words) => words.join(', ').replace(/, ([^,]*)$/, ' and $1');
+const group = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); } return [...m.values()]; };
+const label = (us) => (us.every((u) => /^[A-C]?\d+$/.test(u.no)) ? `${us.length > 1 ? 'Units' : 'Unit'} ${and(us.map((u) => u.no))}` : and(us.map((u) => u.no || u.name)));
+const names = (us) => and(group(us, (u) => u.site).map((g) => (g[0].no ? `${g[0].station} ${and(g.map((u) => u.no))}` : g[0].station)));
 const FORCED = ['forced', 'unplanned maintenance'];
-const look = (u) => ({ running: 'running', limited: 'limited', out: FORCED.includes(u.kind) || !u.kind ? 'out forced' : 'out' })[u.status] || 'idle';
-const tint = (u) => ({ limited: 'var(--limit)', out: look(u) === 'out' ? 'var(--run)' : 'var(--out)' })[u.status];
-const since = (u) => { if (!u.since) return ''; const d = at(u.since); return ` since ${!u.since_day && d.toDateString() === new Date().toDateString() ? clock(d) : u.since_day || Date.now() - d > 2 * DAY ? day(u.since) : when(u.since)}`; };
+const look = (u) => ({ running: 'running', limited: 'limited', charging: 'charging', out: FORCED.includes(u.kind) || !u.kind ? 'out forced' : 'out', mothballed: 'out' })[u.status] || (u.status === 'idle' ? 'still' : 'idle');
+const tint = (u) => ({ limited: 'var(--limit)', out: look(u) === 'out' ? 'var(--run)' : 'var(--out)', mothballed: 'var(--soft)', retired: 'var(--soft)' })[u.status];
+const part = (u) => (u.mw == null ? 0 : Math.min(1, Math.abs(making(u) || u.status === 'charging' ? u.mw : 0) / u.cap));
+const made = (u) => (u.mw == null ? 'No reading' : u.status === 'charging' ? `Charging at ${-now(u)} MW` : `${Math.max(0, now(u))} of ${cap(u)} MW`);
+const since = (u) => {
+  const listed = u.status === 'limited' || (u.status === 'out' && (u.fuel !== 'Coal' || !u.since)), s = listed ? u.from : u.since; if (!s) return '';
+  const d = at(s); return ` since ${listed && u.near ? `${u.near} ` : ''}${exact(s) && today(d) ? clock(d) : !exact(s) || Date.now() - d > 2 * DAY ? day(s) : when(s)}`;
+};
 const slipped = (u) => { const n = u.first_back && u.back ? Math.round((at(u.back) - at(u.first_back)) / DAY) : 0; return n >= 1 ? ` First due back ${day(u.first_back)}, now ${plural(n, 'day')} later.` : ''; };
-const reason = (k) => (k ? ({ planned: 'Planned', 'planned, extended': 'Planned, now running over', forced: 'Forced', 'unplanned maintenance': 'Unplanned maintenance' })[k] + '.' : '');
+const reason = (k) => (k ? ({ planned: 'Planned', 'planned, extended': 'Planned, since extended', forced: 'Forced', 'unplanned maintenance': 'Unplanned maintenance' })[k] + '.' : '');
 const recall = (h) => (h ? ` Can be back within ${h % 24 ? plural(h, 'hour') : plural(h / 24, 'day')} of being called.` : '');
-const say = (u) => {
-  if (u.status === 'running') return `Running${since(u)}.`;
-  if (u.status === 'limited') return `Limited to ${u.low} of ${u.cap} MW since ${day(u.from)}. ${reason(u.kind)}${slipped(u)}`;
-  if (u.status === 'out') return `Out${since(u)}. ${reason(u.kind)}${slipped(u)}${u.full ? ` Full output from ${when(u.full)}.` : ''}`;
-  if (u.status === 'reserve') return `Off by choice${since(u)}.${u.full ? ` Full output from ${when(u.full)}.` : ''}${u.back ? '' : recall(u.recall)}`;
-  if (u.status === 'standby') return `Idle${since(u)}. ${u.back ? 'The date is when it’s next offered.' : 'Offered now, waiting to be needed.'}`;
+const full = (u) => (u.full ? ` Full output from ${when(u.full)}.` : '');
+const say = (u) => { // everything but the date it's due back
+  if (u.mw == null) return 'AEMO has no reading for this unit right now.';
+  if (u.status === 'running') return `${u.fuel === 'Battery' ? 'Discharging' : 'Running'}${since(u)}.`;
+  if (u.status === 'charging') return 'Charging from the grid.';
+  if (u.status === 'limited') return `Limited to ${u.low} of ${cap(u)} MW${since(u)}. ${reason(u.kind)}${slipped(u)}`;
+  if (u.status === 'out') return `Out${since(u)}. ${reason(u.kind)}${slipped(u)}${full(u)}`;
+  if (u.status === 'reserve') return `Off by choice${since(u)}.${full(u)}${u.back ? '' : recall(u.recall)}`;
+  if (u.status === 'mothballed') return 'Mothballed.';
+  if (u.status === 'standby') return `Idle${since(u)}. ${u.back ? '' : 'Offered now, waiting to be needed.'}`;
+  if (u.status === 'idle') return natural(u) ? `Not generating${since(u)}.` : `Idle${since(u)}.`;
   return `Stopped${since(u)}, though AEMO still lists it as available.`;
 };
+const due = (u) => (u.back ? `${{ limited: 'Back to normal', standby: 'Next offered', mothballed: 'Listed as back' }[u.status] || 'Due back'} ${when(u.back)}.` : u.status === 'out' ? 'No return date is listed.' : '');
+const tell = (u) => `${say(u).trim()} ${due(u)}`.trim();
+const plan = (s, u) => ({ out: `Out. ${reason(s.kind)}${full(s)}`, limited: `Limited to ${s.low} of ${cap(u)} MW. ${reason(s.kind)}`, reserve: 'Off by choice.', mothballed: 'Mothballed.', retired: 'Listed as retired.' })[s.level].trim();
 
-// ---- Drawing ----
-function board() {
-  const top = Math.max(...data.units.map((u) => u.cap)), sides = [['NSW', 'New South Wales'], ['QLD', 'Queensland']];
-  $('board').replaceChildren(...sides.map(([code, label]) => {
-    const row = el('div', 'row'), here = data.units.filter((u) => u.state === code);
-    for (const name of new Set(here.map((u) => u.station))) {
-      const bars = el('div', 'bars'), mine = here.filter((u) => u.station === name);
-      for (const u of mine) {
-        const on = u.status === 'running' || u.status === 'limited', b = el('button', `bar ${look(u)}`, u.mw == null ? '?' : on ? String(u.mw) : 'Off', el('i'), el('small', '', u.no || '\u00a0'));
-        b.type = 'button'; b.dataset.id = u.id; b.style.setProperty('--size', u.cap / top); b.style.setProperty('--fill', on ? Math.min(1, Math.max(0, u.mw / u.cap)) : 0);
-        b.setAttribute('aria-label', `${u.name}, ${on ? `${u.mw} of ${u.cap} MW` : 'off'}. ${say(u)}`); b.setAttribute('aria-pressed', String(u.id === chosen));
-        bars.append(b);
-      }
-      const st = el('div', 'station', bars, el('p', '', name.replace(/ (Creek|E)$/, ''))); st.style.flexGrow = mine.length; row.append(st);
-    }
-    return el('div', 'side', el('p', '', label), row);
-  }));
-  $('key').querySelector('.k-forced').hidden = !data.units.some((u) => look(u) === 'out forced');
+// ---- Favourites ----
+const STORE = 'power-station-monitor.favourites';
+const stored = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } };
+let favs = new Set(stored() || FIRST), sent = null;
+const mine = () => units.filter((u) => favs.has(u.id));
+function keep(ids) { favs = new Set(ids); try { localStorage.setItem(STORE, JSON.stringify([...favs])); } catch { /* then they last until the page is closed */ } }
+function shared() { // a link made by Copy link: #use=BW01,BW02
+  const found = location.hash.match(/^#use=(.+)/); if (!found) return;
+  let ids = []; try { ids = found[1].split(',').map(decodeURIComponent).filter(Boolean); } catch { /* not one of ours */ }
+  history.replaceState(null, '', '#dashboard'); if (!ids.length) return;
+  const own = stored(); if (!own) keep(ids); else if (own.length !== ids.length || ids.some((i) => !own.includes(i))) sent = ids;
+}
+const STAR = 'M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z';
+const press = (b) => { const n = b.ids.filter((i) => favs.has(i)).length; b.setAttribute('aria-pressed', n === b.ids.length ? 'true' : n ? 'mixed' : 'false'); };
+function star(ids, name) {
+  const b = button('star', `star ${ids}`); b.ids = ids; b.setAttribute('aria-label', `${name} on your dashboard`); press(b);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${STAR}"/><path class="half" d="M12 2.6v14.9l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"/><path class="full" d="${STAR}"/></svg>`; return b;
+}
+
+// ---- One unit's last 24 hours ----
+const stamp = (s) => new Date(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(8, 10)}:${s.slice(10)}+10:00`);
+function chart(u, read, alone = true) {
+  read.textContent = made(u); const line = traces?.mw[u.id]; if (!line) return el('p', 'note', traces ? 'No readings in the last 24 hours.' : 'Loading the last 24 hours.');
+  const pts = traces.at.map((s, i) => [+stamp(s), line[i]]), last = +new Date(live.output_at); if (last > pts.at(-1)[0]) pts.push([last, u.mw ?? null]);
+  const store = u.fuel === 'Battery', top = Math.max(u.cap, ...line), low = store ? -top : 0, [first] = pts[0], x = (t) => ((t - first) / (last - first || 1)) * 100, y = (v) => ((top - Math.max(low, v)) / (top - low)) * 100;
+  const runs = [[]]; for (const [t, v] of pts) v == null ? runs.at(-1).length && runs.push([]) : runs.at(-1).push([x(t), y(v)]); // a gap in the readings is a gap in the line
+  const path = (r) => r.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(2)} ${b.toFixed(2)}`).join(''), some = runs.filter((r) => r.length), plot = el('div', 'plot'), hand = el('b');
+  plot.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="${some.map((r) => `${path(r)}L${r.at(-1)[0]} ${y(0)}L${r[0][0]} ${y(0)}Z`).join('')}"/><path class="line" d="${some.map(path).join('')}"/></svg>`;
+  hand.hidden = true; plot.append(hand); plot.style.setProperty('--zero', `${y(0)}%`);
+  plot.onpointermove = (e) => {
+    const r = plot.getBoundingClientRect(), t = first + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (last - first), near = pts.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a));
+    hand.hidden = false; hand.style.left = `${x(near[0])}%`; read.textContent = `${near[1] == null ? 'No reading' : `${near[1]} MW`} at ${clock(new Date(near[0]))}`;
+  };
+  plot.onpointerleave = () => { hand.hidden = true; read.textContent = made(u); };
+  return [plot, el('div', 'ends', el('span', '', when(new Date(first).toISOString())), el('span', '', store ? `Top ${cap(u)} MW out, bottom ${cap(u)} MW in` : alone ? `Top line is ${whole(top)} MW` : 'Top line is full output'), el('span', '', 'Now'))];
+}
+
+// ---- Dashboard ----
+const tidy = (name) => { const n = name.replace(/ (Creek|E)$/, ''); return n.length > 12 ? n : n.replace(/ /g, '\u00a0'); }; // a short name stays on one line
+function board(us) {
+  const top = Math.max(...us.map((u) => u.cap));
+  $('board').replaceChildren(...Object.keys(STATES).filter((s) => us.some((u) => u.state === s)).map((s) => el('div', 'side', el('p', '', STATES[s]), el('div', 'row',
+    group(us.filter((u) => u.state === s), (u) => u.site).sort((a, b) => size(b) - size(a)).map((g) => el('div', 'station', el('div', 'bars', g.map((u) => {
+      const v = look(u), text = u.mw == null ? '?' : making(u) ? now(u) : v === 'charging' ? `−${-now(u)}` : v === 'still' ? 0 : 'Off', b = button(`bar ${v}`, u.id, String(text), el('i'), el('small', '', u.no.replace(/[a-z]+ ?/gi, (w) => (w.length > 3 ? w[0] : w)) || '\u00a0'));
+      b.dataset.id = u.id; b.style.setProperty('--size', u.cap / top); b.style.setProperty('--fill', part(u)); b.setAttribute('aria-label', `${u.name}, ${made(u)}. ${tell(u)}`); b.setAttribute('aria-pressed', String(u.id === chosen)); return b;
+    })), el('p', '', tidy(g[0].station))))))));
+  $('board').style.setProperty('--lines', us.some((u) => tidy(u.station).includes(' ')) ? 2 : 1);
+  for (const li of $('key').children) li.hidden = !us.some((u) => look(u) === li.dataset.look);
 }
 function unit() {
-  const u = data.units.find((x) => x.id === chosen); $('unit').hidden = !u; if (!u) return;
-  $('u-name').textContent = u.name; $('u-say').textContent = say(u) + (u.back && u.status !== 'standby' ? ` ${u.status === 'limited' ? 'Back to normal' : 'Due back'} ${when(u.back)}.` : '');
-  const now = () => { $('u-now').textContent = u.mw == null ? 'No reading' : `${u.mw} of ${u.cap} MW now`; }; now();
-  const n = u.trace.length - 1, y = (v) => 100 - Math.min(100, Math.max(0, (v / u.cap) * 100)), pts = u.trace.map((v, i) => (v == null ? null : [(i / n) * 100, y(v)])).filter(Boolean);
-  const line = pts.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(2)} ${b.toFixed(2)}`).join('');
-  $('plot').querySelector('.line').setAttribute('d', line); $('plot').querySelector('.area').setAttribute('d', pts.length ? `${line}L${pts.at(-1)[0]} 100L${pts[0][0]} 100Z` : '');
-  const start = new Date(data.trace_from), hand = $('plot').querySelector('b'); $('u-from').textContent = when(data.trace_from); $('u-top').textContent = `Top line is ${u.cap} MW`; hand.hidden = true;
-  $('plot').onpointermove = (e) => { const r = $('plot').getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * n); hand.hidden = false; hand.style.left = `${(i / n) * 100}%`; $('u-now').textContent = `${u.trace[i] ?? '?'} MW at ${clock(new Date(+start + i * 12e5))}`; };
-  $('plot').onpointerleave = () => { hand.hidden = true; now(); };
+  const u = favs.has(chosen) && byId.get(chosen), box = $('unit'); box.hidden = !u; if (!u) return box.replaceChildren();
+  const read = el('span'); box.replaceChildren(el('header', '', star([u.id], u.name), el('h3', '', u.name), read), el('p', '', tell(u)), ...[chart(u, read)].flat(),
+    el('p', 'note', [u.source, `${cap(u)} MW`, u.mwh && `${whole(u.mwh)} MWh`, u.owner].filter(Boolean).join(', '), `. AEMO ID ${u.id}.`));
 }
 const item = (name, right, soon, what, color, idle) => {
   const m = el('span', `mark${idle ? ' idle' : ''}`); if (color) m.style.setProperty('--c', color);
   return el('li', '', el('h3', '', m, name), el('p', 'when', right), el('p', 'what', soon && el('span', 'soon', soon), what));
 };
 const fill = (id, rows, empty) => $(id).replaceChildren(...(rows.length ? rows : [el('li', 'none', empty)]));
-function lists() {
-  const rank = { out: 0, off: 1, reserve: 2, limited: 3, standby: 4 }, now = Date.now();
-  fill('now', data.units.filter((u) => u.status in rank).sort((a, b) => rank[a.status] - rank[b.status]).map((u) =>
-    item(u.name, u.back ? when(u.back) : u.status === 'standby' ? 'On standby' : 'No date yet', u.back ? away(u.back) : '', say(u), tint(u), !tint(u))), 'Every unit is running normally.');
-  fill('next', data.spells.filter((s) => s.level !== 'retired' && at(s.from) > now && at(s.from) - now < 30 * DAY).map((s) => {
-    const u = data.units.find((x) => x.id === s.unit), out = s.level === 'out';
-    return item(s.name, span(s.from, s.back), away(s.from), out ? `Out. ${reason(s.kind)}${s.full ? ` Full output from ${when(s.full)}.` : ''}` : s.level === 'reserve' ? 'Off by choice.' : `Limited to ${s.low} of ${u.cap} MW. ${reason(s.kind)}`, tint({ status: s.level, kind: s.kind }), s.level === 'reserve');
-  }), 'Nothing is listed to go off or be limited.');
-  fill('log', data.log.slice(0, 12).map((e) => { const t = el('time', '', day(e.at) + (exact(e.at) ? `, ${clock(at(e.at))}` : '')); t.dateTime = e.at; return el('li', '', t, el('p', '', el('b', '', e.name), ` ${e.text}`)); }), 'No changes seen yet.');
-  $('all').replaceChildren(...data.units.map((u) => { const h = el('th', '', u.name); h.scope = 'row'; const w = { running: 'Running', limited: 'Limited', out: 'Out', reserve: 'Off by choice', standby: 'Idle', off: 'Stopped' }[u.status];
-    return el('tr', '', h, el('td', 'n', u.mw == null ? 'No reading' : `${u.mw} of ${u.cap}`), el('td', '', u.status === 'running' ? w + since(u) : u.back ? `${w} until ${day(u.back)}` : w)); }));
+const change = (e, name) => { const t = el('time', '', day(e.at) + (exact(e.at) ? `, ${clock(at(e.at))}` : '')); t.dateTime = e.at; return el('li', '', t, el('p', '', name, ` ${e.text}`)); };
+function lists(us) {
+  const rank = { out: 0, off: 1, reserve: 2, limited: 3, mothballed: 4, standby: 5 }, ready = us.filter((u) => u.status === 'standby' && !u.back);
+  fill('now', us.filter((u) => u.status in rank && !ready.includes(u)).sort((a, b) => rank[a.status] - rank[b.status]).map((u) =>
+    item(u.name, u.back ? when(u.back) : 'No date yet', u.back ? away(u.back) : '', `${say(u)}${u.status === 'standby' ? 'The date is when it’s next offered.' : ''}`, tint(u), !tint(u))), 'Nothing is out or limited.');
+  if (ready.length) $('now').append(el('li', 'none', el('p', 'what', `On standby, waiting to be needed: ${names(ready)}.`)));
+  fill('next', outages.spells.filter((s) => favs.has(s.unit) && byId.has(s.unit) && s.level !== 'retired' && at(s.from) > Date.now() && at(s.from) - Date.now() < 30 * DAY).map((s) =>
+    item(byId.get(s.unit).name, span(s.from, s.back), away(s.from), plan(s, byId.get(s.unit)), tint({ ...s, status: s.level }), s.level === 'reserve')), 'Nothing is listed to go off or be limited.');
+  fill('log', live.log.filter((e) => favs.has(e.unit)).slice(0, 12).map((e) => change(e, el('b', '', byId.get(e.unit)?.name || e.unit))), 'No changes seen yet.');
+  $('every').replaceChildren(...us.map((u) => { const h = el('th', '', u.name); h.scope = 'row';
+    return el('tr', '', h, el('td', 'n', u.mw == null ? 'No reading' : u.status === 'charging' ? `−${-now(u)} of ${cap(u)}` : `${Math.max(0, now(u))} of ${cap(u)}`), el('td', '', short(u))); }));
 }
+const WORD = { running: 'Running', limited: 'Limited', out: 'Out', reserve: 'Off by choice', standby: 'Idle', off: 'Stopped', idle: 'Idle', charging: 'Charging', mothballed: 'Mothballed' };
+const short = (u) => WORD[u.status] + (u.back ? ` until ${brief(u.back)}` : u.status === 'charging' ? '' : since(u));
 function ahead() {
   const from = new Date().setHours(0, 0, 0, 0), to = new Date(from); to.setMonth(to.getMonth() + months); const wide = to - from, x = (t) => Math.min(100, Math.max(0, ((t - from) / wide) * 100));
   const ticks = [], d = new Date(from); d.setDate(1);
   for (d.setMonth(d.getMonth() + 1); d < to; d.setMonth(d.getMonth() + 1)) if (months === 12 ? d.getMonth() % 3 === 0 : d.getMonth() === 0) { const s = el('span', '', months === 12 && d.getMonth() ? show(d, { month: 'short' }) : String(d.getFullYear())); s.style.left = `${x(d)}%`; ticks.push(s); }
   $('axis').replaceChildren(...ticks);
-  const groups = new Map(); // units of one station with the same dates share a row
-  for (const s of data.spells) {
-    if (s.level === 'reserve' || at(s.from) >= to || (s.level === 'limited' && s.back && at(s.back) - at(s.from) < DAY)) continue;
-    const u = data.units.find((v) => v.id === s.unit), k = [u.station, s.level, s.from, s.back, s.kind].join(); groups.set(k, [...(groups.get(k) || []), { ...s, u }]);
-  }
-  fill('spells', [...groups.values()].map((g) => {
-    const [s] = g, bar = el('i'), a = x(at(s.from)), b = s.back ? x(at(s.back)) : 100, c = s.level === 'retired' ? 'var(--soft)' : tint({ status: s.level, kind: s.kind });
-    bar.style.cssText = `left:${a}%;width:${b - a}%;--c:${c}`;
-    const name = g.length > 1 ? `${s.u.station} ${g.map((q) => q.u.no).join(', ')}` : s.name, y = months === 12 ? { year: undefined } : { year: 'numeric' }, end = s.back && day(s.back.slice(0, 10), y), one = s.back && s.from.slice(0, 4) === s.back.slice(0, 4),
+  const listed = outages.spells.filter((s) => favs.has(s.unit) && byId.has(s.unit) && s.level !== 'reserve' && at(s.from) < to && !(s.level === 'limited' && s.back && at(s.back) - at(s.from) < DAY)).map((s) => ({ ...s, u: byId.get(s.unit) }));
+  fill('spells', group(listed, (s) => [s.u.site, s.level, s.from, s.back, s.kind].join()).map((g) => { // units of one station with the same dates share a row
+    const [s] = g, bar = el('i'), a = x(at(s.from)), b = s.back ? x(at(s.back)) : 100; bar.style.cssText = `left:${a}%;width:${b - a}%;--c:${tint({ ...s, status: s.level })}`;
+    const y = months === 12 ? { year: undefined } : { year: 'numeric' }, end = s.back && day(s.back.slice(0, 10), y), one = s.back && s.from.slice(0, 4) === s.back.slice(0, 4),
       dates = at(s.from) <= Date.now() ? (end ? `Now – ${end}` : 'Now, no end date') : end ? `${day(s.from.slice(0, 10), one ? { year: undefined } : y)} – ${end}` : `From ${day(s.from.slice(0, 10), y)}`;
-    return el('li', '', el('div', '', el('h3', '', name), el('p', '', s.level === 'retired' ? `Listed as retired from ${day(s.from)}` : dates + (s.level === 'limited' ? `, limited to ${s.low} MW` : ''))), el('div', 'track', bar));
+    return el('li', '', el('div', '', el('h3', '', names(g.map((q) => q.u))), el('p', '', s.level === 'retired' ? `Listed as retired from ${day(s.from)}` : dates + (s.level === 'limited' ? `, limited to ${s.low} MW` : ''))), el('div', 'track', bar));
   }), 'No outages are listed.');
 }
+function dashboard() {
+  const us = mine(), some = us.length > 0; $('own').hidden = $('full').hidden = !some; $('empty').hidden = some;
+  if (some) { board(us); unit(); lists(us); ahead(); }
+}
+
+// ---- All generators ----
+const sift = { q: '', fuel: '', state: '', show: '', sort: 'cap' }, rows = new Map(), opened = new Set();
+const SHOW = { '': () => true, on: making, off: (u) => ['out', 'limited', 'mothballed'].includes(u.status), choice: (u) => ['reserve', 'standby', 'off'].includes(u.status), mine: (u) => favs.has(u.id) };
+const word = (name) => (name || '').toLowerCase().split(' ')[0];
+const SORT = { cap: (a, b) => b.cap - a.cap || a.name.localeCompare(b.name), mw: (a, b) => b.mw - a.mw || b.cap - a.cap, name: (a, b) => a.name.localeCompare(b.name) };
+function more(s) {
+  const many = s.units.length > 1, ids = s.units.map((u) => u.id), box = el('div', 'more');
+  for (const u of s.units) {
+    const read = el('span'), [plot, ends] = [chart(u, read, !many)].flat();
+    if (many) box.append(star([u.id], u.name)); box.append(el('div', `each${many ? '' : ' alone'}`, el('header', '', el('b', '', many ? label([u]) : 'Last 24 hours'), read), el('p', 'note', tell(u)), plot, (!many || u === s.units.at(-1)) && ends));
+  }
+  const listed = group(outages.spells.filter((q) => ids.includes(q.unit)).map((q) => ({ ...q, u: byId.get(q.unit) })), (q) => [q.level, q.from, q.back, q.kind, q.low].join());
+  box.append(el('h4', '', 'Outages listed'), listed.length ? el('ul', 'dates', listed.map((g) => el('li', '', el('span', '', span(g[0].from, g[0].back)), el('span', '', many ? [el('b', '', label(g.map((q) => q.u))), ' ', lower(plan(g[0], g[0].u))] : plan(g[0], g[0].u)))))
+    : el('p', 'note', s.units.every(natural) ? 'Wind and solar farms don’t report these to AEMO.' : 'None in the next three years.'));
+  const log = live.log.filter((e) => ids.includes(e.unit)).slice(0, 6); if (log.length) box.append(el('h4', '', 'What has changed'), el('ul', 'dates', log.map((e) => change(e, many ? el('b', '', label([byId.get(e.unit)])) : 'It'))));
+  const by = (key) => { const g = group(s.units, (u) => u[key]); return g.length > 1 ? g.map((us) => `${label(us)}: ${us[0][key]}`).join('. ') : g[0][0][key]; };
+  const lines = ids.map((i) => traces?.mw[i]).filter(Boolean).flatMap((l) => l.filter((v) => v != null)), mean = lines.reduce((t, v) => t + Math.max(0, v), 0) / (lines.length / s.units.length || 1), store = s.units.reduce((t, u) => t + (u.mwh || 0), 0), cells = s.units.filter((u) => u.mwh);
+  const facts = [['Owner', by('owner')], ['Energy', by('source')], ['Capacity', `${s.cap >= 10 ? whole(s.cap) : s.cap} MW${many ? ` (${s.units.map(cap).join(' + ')})` : ''}`], store && ['Storage', `${whole(store)} MWh, ${(store / size(cells)).toFixed(1)} hours at full output`],
+    lines.length && ['24-hour average', `${mean >= 10 ? whole(mean) : mean.toFixed(1)} MW, ${Math.round((mean / s.cap) * 100)}% of capacity`], ['State', STATES[s.state]], ['Dispatch', by('class')], [many ? 'AEMO IDs' : 'AEMO ID', ids.join(', ')]];
+  box.append(el('h4', '', 'Details'), el('dl', '', facts.filter((f) => f && f[1]).map(([a, b]) => [el('dt', '', a), el('dd', '', b)]))); return box;
+}
+function paint(li) {
+  const s = sites.get(li.dataset.site), open = opened.has(s.id), odd = group(s.units.filter((u) => ['out', 'limited', 'reserve', 'off', 'mothballed'].includes(u.status)), (u) => [u.status, u.back, u.kind, u.status === 'limited' && u.id].join());
+  const b = button('open', `open ${s.id}`, el('b', '', s.name), el('b', '', s.units.every((u) => u.mw == null) ? 'No reading' : `${s.net < 0 ? `−${whole(-s.net)}` : s.net >= 10 || !s.net ? whole(s.net) : s.net} MW`),
+    el('small', '', [upper(and(s.fuels).toLowerCase()), SHORT[s.state], word(s.owners[0]) !== word(s.name) && s.owners[0]].filter(Boolean).join(', ')), el('small', '', `of ${s.cap >= 10 ? whole(s.cap) : s.cap}`),
+    odd.map((g) => { const m = el('span', `mark${tint(g[0]) ? '' : ' idle'}`), [u] = g; if (tint(u)) m.style.setProperty('--c', tint(u)); const text = `${{ out: 'out', limited: `limited to ${u.low} of ${cap(u)} MW`, reserve: 'off by choice', off: 'stopped', mothballed: 'mothballed' }[u.status]}${u.back ? ` until ${brief(u.back)}` : ''}`;
+      return el('span', 'flag', m, s.units.length > 1 ? `${label(g)} ${text}` : upper(text)); }));
+  b.setAttribute('aria-expanded', String(open));
+  const gauge = el('span', 'gauge', s.units.map((u) => { const i = el('i', look(u)); i.style.setProperty('--cap', u.cap); i.style.setProperty('--fill', part(u)); return i; })); gauge.setAttribute('aria-hidden', 'true');
+  li.replaceChildren(star(s.units.map((u) => u.id), s.name), b, gauge, ...(open ? [more(s)] : []));
+}
+function find() {
+  const words = sift.q.toLowerCase().split(/[\s,]+/).filter(Boolean), pass = SHOW[sift.show], near = [...sites.values()].filter((s) => (!sift.state || s.state === sift.state) && words.every((w) => s.find.includes(w)));
+  const hit = (u) => (!sift.fuel || kind(u) === sift.fuel) && pass(u), found = near.filter((s) => s.units.some(hit)).sort(SORT[sift.sort]), tally = FUELS.map((f) => total(near.flatMap((s) => s.units.filter((u) => kind(u) === f && pass(u))))), most = Math.max(...tally, 1);
+  [...$('fuels').children].forEach((b, i) => { b.children[1].textContent = `${whole(tally[i])} MW`; b.children[2].style.setProperty('--fill', tally[i] / most); b.setAttribute('aria-pressed', String(sift.fuel === FUELS[i])); });
+  const us = found.flatMap((s) => s.units.filter(hit)); $('count').textContent = found.length ? `${plural(found.length, 'station')} making ${whole(total(us))} of ${whole(size(us))} MW` : '';
+  $('stations').replaceChildren(...found.map((s) => { let li = rows.get(s.id); if (!li) { li = el('li'); li.dataset.site = s.id; rows.set(s.id, li); paint(li); } return li; }), ...(found.length ? [] : [el('li', 'none', el('p', '', 'Nothing matches.'), button('plain', 'clear', 'Clear the filters'))]));
+}
+function controls() { $('q').value = sift.q; $('show').value = sift.show; $('sort').value = sift.sort; for (const b of $('states').children) b.setAttribute('aria-pressed', String(b.dataset.state === sift.state)); }
+const starred = () => { const n = new Set(mine().map((u) => u.site)).size; $('starred').textContent = `${n ? `${n === 1 ? 'One station is' : `${n} stations are`} on your dashboard.` : 'Your dashboard is empty.'} Tap a star to add a station or take it off.`; };
+
+// ---- Put it together ----
+const view = () => (location.hash === '#all' ? 'all' : 'dashboard'), seen = {};
+let last = null;
 function words() {
-  const on = data.units.filter((u) => u.mw >= 5), sum = on.reduce((t, u) => t + u.mw, 0), read = new Date(data.output_at), mins = Math.round((Date.now() - read) / 6e4);
-  $('lead').textContent = `${on.length} of ${data.units.length} units are generating`;
-  $('read').textContent = `${sum.toLocaleString('en-AU')} MW between them at ${clock(read)}${mins > 20 * 60 ? ` on ${day(data.output_at)}` : ''}.`;
+  const all = view() === 'all', us = all ? units : mine(), on = us.filter(making), read = new Date(live.output_at), mins = Math.round((Date.now() - read) / 6e4), time = `${clock(read)}${mins > 20 * 60 ? ` on ${day(live.output_at)}` : ''}`;
+  $('lead').textContent = !us.length ? 'Nothing on your dashboard yet' : us.length === 1 ? `${us[0].name} is ${on.length ? '' : 'not '}generating` : `${on.length} of ${all ? '' : 'your '}${us.length} units are generating`;
+  $('read').textContent = us.length ? `${whole(total(us))} MW ${us.length > 1 ? 'between them ' : ''}at ${time}.` : 'Choose the stations you want to follow and they’ll show here.';
   const old = mins >= 120 ? plural(Math.round(mins / 60), 'hour') : plural(mins, 'minute');
   $('late').hidden = mins < 45; $('late').textContent = `These figures are ${old} old, so units may have changed since. GitHub or AEMO is running late.`;
+  $('offer').hidden = !sent; if (sent) $('offer-say').textContent = `That link has ${plural(sent.length, 'favourite unit')}. You already have your own list in this browser.`;
 }
-function draw() { words(); board(); unit(); lists(); ahead(); $('live').hidden = false; $('again').hidden = true; }
-
+function draw() {
+  const v = view(), k = document.activeElement?.dataset?.k; for (const a of document.querySelectorAll('nav a')) a.hash === `#${v}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  if (!live) return; words(); $('again').hidden = true; $('view-dashboard').hidden = v === 'all'; $('view-all').hidden = v !== 'all';
+  if (v === 'all') { starred(); find(); } else dashboard();
+  if (k && document.activeElement?.dataset?.k !== k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+}
+function join() {
+  units = register.units.filter((u) => live.units[u.id]).map((u) => ({ ...u, name: `${u.station} ${u.no}`.trim(), ...live.units[u.id] })); byId = new Map(units.map((u) => [u.id, u]));
+  sites = new Map(group(units, (u) => u.site).map((us) => { const [a] = us, owners = [...new Set(us.map((u) => u.owner))].filter(Boolean), fuels = group(us, (u) => u.fuel).sort((a, b) => size(b) - size(a)).map((g) => g[0].fuel);
+    return [a.site, { id: a.site, name: a.station, state: a.state, units: us, owners, fuels, cap: Math.round(size(us) * 10) / 10, mw: total(us), net: Math.round(us.reduce((t, u) => t + (u.fuel === 'Battery' ? u.mw || 0 : Math.max(0, u.mw || 0)), 0) * 10) / 10,
+      find: [a.station, a.state, STATES[a.state], ...owners, ...fuels, ...us.flatMap((u) => [u.id, u.source, u.class])].join(' ').toLowerCase() }]; }));
+  repaint();
+}
+const repaint = () => { for (const [id, li] of rows) sites.has(id) ? paint(li) : rows.delete(id); };
+const get = async (name) => { const r = await fetch(`${DATA}${name}.json`, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); return r.json(); };
 async function load() {
   try {
-    const r = await fetch(DATA, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status);
-    const got = await r.json(); if (!data || got.checked !== data.checked) { data = got; draw(); } else words();
+    const was = `${live?.checked} ${outages?.checked}`;
+    if (!live) { const [n, u, o] = await Promise.all(['now', 'units', 'outages'].map(get)); register = u; outages = o; live = n; } else {
+      // The other files can reach the page a few minutes after this one, so it asks again until they match.
+      const n = await get('now'); if (n.checked !== live.checked) register = await get('units'); if (n.checked !== outages.checked) outages = await get('outages'); live = n;
+    }
+    if (was !== `${live.checked} ${outages.checked}`) { join(); draw(); } else words();
+    if (traces?.checked !== live.checked) { traces = await get('traces'); repaint(); if (view() !== 'all') unit(); }
   } catch (e) {
-    if (data) return words();
+    if (live) return words();
     $('lead').textContent = e.message === '404' ? 'Waiting for the first reading' : 'The latest figures didn’t load';
     $('read').textContent = e.message === '404' ? 'GitHub hasn’t saved any figures yet. The first reading takes about a minute.' : 'Check your connection, then try again.'; $('again').hidden = false;
   }
 }
-$('board').addEventListener('click', (e) => { const b = e.target.closest('.bar'); if (!b) return; chosen = chosen === b.dataset.id ? null : b.dataset.id; document.querySelectorAll('.bar').forEach((n) => n.setAttribute('aria-pressed', String(n.dataset.id === chosen))); unit(); });
-document.querySelector('.pick').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; months = +b.dataset.months; document.querySelectorAll('.pick button').forEach((n) => n.setAttribute('aria-pressed', String(n === b))); ahead(); });
-$('again').addEventListener('click', load);
+
+$('fuels').append(...FUELS.map((f) => { const b = button('', `fuel ${f}`, el('b', '', f), el('span'), el('i')); b.dataset.fuel = f; return b; }));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.ids) { const add = b.getAttribute('aria-pressed') !== 'true', next = new Set(favs); for (const i of b.ids) add ? next.add(i) : next.delete(i); keep(next); document.querySelectorAll('.star').forEach(press); view() === 'all' ? starred() : draw(); }
+  else if (b.classList.contains('bar')) { chosen = chosen === b.dataset.id ? null : b.dataset.id; document.querySelectorAll('.bar').forEach((n) => n.setAttribute('aria-pressed', String(n.dataset.id === chosen))); unit(); }
+  else if (b.classList.contains('open')) { const li = b.closest('li'), id = li.dataset.site; opened.has(id) ? opened.delete(id) : opened.add(id); paint(li); li.querySelector('.open').focus({ preventScroll: true }); }
+  else if (b.dataset.months) { months = +b.dataset.months; for (const n of $('months').children) n.setAttribute('aria-pressed', String(n === b)); ahead(); }
+  else if (b.dataset.fuel) { sift.fuel = sift.fuel === b.dataset.fuel ? '' : b.dataset.fuel; find(); }
+  else if (b.dataset.state != null) { sift.state = b.dataset.state; controls(); find(); }
+  else if (b.dataset.k === 'clear' || b.id === 'change' || b.id === 'choose') { Object.assign(sift, { q: '', fuel: '', state: '', show: '' }); controls(); if (view() === 'all') find(); else { seen.all = 0; location.hash = '#all'; } }
+  else if (b.id === 'first') { keep(FIRST); draw(); }
+  else if (b.id === 'offer-yes' || b.id === 'offer-no') { if (b.id === 'offer-yes') keep(sent); sent = null; document.querySelectorAll('.star').forEach(press); draw(); }
+  else if (b.id === 'copy') {
+    const link = `${location.origin}${location.pathname}#use=${[...favs].map(encodeURIComponent).join(',')}`, was = b.textContent;
+    (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => { b.textContent = 'Link copied'; setTimeout(() => { b.textContent = was; }, 3000); }, () => { $('link').hidden = false; $('link-text').value = link; $('link-text').select(); });
+  } else if (b.id === 'again') load();
+});
+let typing; $('q').addEventListener('input', (e) => { clearTimeout(typing); typing = setTimeout(() => { sift.q = e.target.value; find(); }, 120); });
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+for (const id of ['show', 'sort']) $(id).addEventListener('change', (e) => { sift[id] = e.target.value; find(); });
+addEventListener('hashchange', () => { shared(); if (last !== view()) { seen[last] = scrollY; last = view(); draw(); scrollTo(0, seen[last] || 0); } else draw(); });
+addEventListener('storage', (e) => { if (e.key === STORE) { favs = new Set(stored() || FIRST); document.querySelectorAll('.star').forEach(press); draw(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 setInterval(() => { if (!document.hidden) load(); }, 6e4);
-load();
+shared(); last = view(); controls(); draw(); load();
 </script>
 </body>
 </html>

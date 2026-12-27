@@ -110,7 +110,7 @@ class Refresh(unittest.TestCase):
         self.assertEqual(self.now['log'][0]['text'], 'return date moved from 6 Nov to 20 Nov')
         later = T('2026-11-18 13:00')
         u = self.run_at(later, self.site(later, {'BW03': lambda t: 0 if t < T('2026-11-18 12:40') else 90}))['BW03']
-        self.assertEqual((u['status'], u['since']), ('running', '2026-11-18T12:40+10:00')); self.assertEqual(self.now['log'][0]['text'], 'back online')
+        self.assertEqual((u['status'], u['since']), ('running', '2026-11-18T12:40+10:00')); self.assertEqual(self.now['log'][0]['text'], 'back online after 14 days')
         self.assertEqual(len((self.dir / 'history.csv').read_text().splitlines()), 1 + len(self.now['log']))
 
     def test_one_odd_reading_is_not_a_trip(self):
@@ -144,19 +144,20 @@ class Refresh(unittest.TestCase):
         self.assertTrue(all(len(line) == len(self.traces['at']) for line in self.traces['mw'].values())); self.assertGreaterEqual(self.traces['at'][0], '202611041100')
         self.assertEqual((self.traces['mw']['BW03'][0], self.traces['mw']['BW03'][-1]), (680, 100))
 
-    def test_looks_back_once_for_outages_already_under_way(self):
-        now = T('2026-11-04 12:00'); gone = lambda t: (0, 0, 0)  # a Wednesday
-        plan = lambda first, back: {'BW03': lambda d: (0, 'OUTAGEUNPLANFORCED', '') if first <= d < back else None}
-        site = self.site(now, {'BW03': lambda t: 0}, {'BW03': gone}, plan('2026-10-14', '2026-12-20'))
-        for sunday, first, back in (('2026-10-25', '2026-10-14', '2026-12-06'), ('2026-10-18', '2026-10-14', '2026-11-29'), ('2026-10-11', '2026-10-14', '2026-11-01'), ('2026-10-04', '2027-01-01', '2027-01-02')):
-            f = plan(first, back); site.days(T(sunday + ' 00:00') - R.HOUR * 6, T(sunday + ' 00:00'), 120, lambda u, d: f.get(u, lambda d: None)(d) or (FULL[u], 'NODERATINGS', ''))
-        u = self.run_at(now, site)['BW03']; self.assertEqual((u['status'], u['from'], u['back'], u['first_back']), ('out', '2026-10-14', '2026-12-20', '2026-11-01'))
+    def test_first_version_starts_from_the_seed(self):
+        now = T('2026-11-04 12:00'); real, R.SEED = R.SEED, self.dir / 'seed.json'
+        (self.dir / 'state.json').write_text('{"samples": {}, "units": {}, "read_to": "202611041100"}')
+        R.SEED.write_text(json.dumps({'read_to': '202611041100', 'known': ['BW03'], 'units': {'BW03': {'on': False, 'since': '2026-10-01T00:00+10:00'}}, 'log': [{'at': '2026-10-01', 'unit': 'BW03', 'name': 'Bayswater 3', 'text': 'went offline'}]}))
+        try: u = self.run_at(now, self.site(now, {'BW03': lambda t: 0 if t < T('2026-11-04 11:20') else 300}))['BW03']
+        finally: R.SEED = real
+        self.assertEqual((u['status'], u['since'], [e['text'] for e in self.now['log']]), ('running', '2026-11-04T11:20+10:00', ['back online after 34 days', 'went offline']))
 
-    def test_first_version_is_carried_over(self):
-        now = T('2026-11-04 12:00')
-        (self.dir / 'state.json').write_text(json.dumps({'samples': {'x': 1}, 'pd': {'run': 'x'}, 'read_to': '202611041100', 'units': {'BW03': {'on': False, 'since': '2026-10-01T00:00+10:00'}}, 'spells': [], 'log': [{'at': '2026-10-01', 'unit': 'BW03', 'name': 'Bayswater 3', 'text': 'went offline'}]}))
-        u = self.run_at(now, self.site(now, {'BW03': lambda t: 0 if t < T('2026-11-04 11:20') else 300}))['BW03']
-        self.assertEqual((u['status'], u['since'], [e['text'] for e in self.now['log']]), ('running', '2026-11-04T11:20+10:00', ['back online', 'went offline']))
+    def test_register_is_read_again_when_the_reader_changes(self):
+        now = T('2026-11-04 12:00'); self.run_at(now, self.site(now)); real = R.STATION_NAMES
+        try:
+            R.STATION_NAMES = {**real, 'KOGANCK': 'Kogan'}; self.run_at(now, self.site(now)); self.assertEqual(self.units['KPP_1']['station'], 'Kogan Creek')
+            R.READER += 1; self.run_at(now, self.site(now)); self.assertEqual(self.units['KPP_1']['station'], 'Kogan')
+        finally: R.STATION_NAMES = real; R.READER -= 1
 
 
 if __name__ == '__main__': unittest.main()
