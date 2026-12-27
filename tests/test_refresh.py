@@ -57,7 +57,7 @@ class Aemo:
 
 
 class Refresh(unittest.TestCase):
-    def setUp(self): self.dir = pathlib.Path(tempfile.mkdtemp()); (self.dir / 'state.json').write_text('{"version": 2}')
+    def setUp(self): self.dir = pathlib.Path(tempfile.mkdtemp())
     def run_at(self, now, site):
         R.get = site.get
         class Clock(dt.datetime):
@@ -143,14 +143,6 @@ class Refresh(unittest.TestCase):
         now = T('2026-11-04 12:00'); self.run_at(now, self.site(now)); later = T('2026-11-05 11:00'); self.run_at(later, self.site(later, {'BW03': lambda t: 100}))
         self.assertTrue(all(len(line) == len(self.traces['at']) for line in self.traces['mw'].values())); self.assertGreaterEqual(self.traces['at'][0], '202611041100')
         self.assertEqual((self.traces['mw']['BW03'][0], self.traces['mw']['BW03'][-1]), (680, 100))
-
-    def test_first_version_starts_from_the_seed(self):
-        now = T('2026-11-04 12:00'); real, R.SEED = R.SEED, self.dir / 'seed.json'
-        (self.dir / 'state.json').write_text('{"samples": {}, "units": {}, "read_to": "202611041100"}')
-        R.SEED.write_text(json.dumps({'read_to': '202611041100', 'known': ['BW03'], 'units': {'BW03': {'on': False, 'since': '2026-10-01T00:00+10:00'}}, 'log': [{'at': '2026-10-01', 'unit': 'BW03', 'name': 'Bayswater 3', 'text': 'went offline'}]}))
-        try: u = self.run_at(now, self.site(now, {'BW03': lambda t: 0 if t < T('2026-11-04 11:20') else 300}))['BW03']
-        finally: R.SEED = real
-        self.assertEqual((u['status'], u['since'], [e['text'] for e in self.now['log']]), ('running', '2026-11-04T11:20+10:00', ['back online after 34 days', 'went offline']))
 
     def test_register_is_read_again_when_the_reader_changes(self):
         now = T('2026-11-04 12:00'); self.run_at(now, self.site(now)); real = R.STATION_NAMES

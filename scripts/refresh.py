@@ -9,7 +9,6 @@ this script remembers between runs. New events are added to HISTORY.csv once a d
 import collections, csv, datetime as dt, gzip, io, json, pathlib, re, sys, time, urllib.parse, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-SEED = pathlib.Path(__file__).with_name('seed.json')
 ROOT = 'https://www.nemweb.com.au/REPORTS/CURRENT/'
 ARCHIVE = 'https://www.nemweb.com.au/Data_Archive/Wholesale_Electricity/MMSDM/{0:%Y}/MMSDM_{0:%Y_%m}/MMSDM_Historical_Data_SQLLoader/DATA/'
 AGENT = 'power-station-monitor (https://github.com/hby8cyb748-del/power-station-monitor)'
@@ -398,8 +397,6 @@ def main(out, history=None):
     load = lambda p: json.loads(p.read_text()) if p.exists() else None
     save = lambda name, what: (out / name).write_text(json.dumps(what, ensure_ascii=False, separators=(',', ':')))
     state = load(out / 'state.json') or {}
-    if state.get('version') != 2:  # the first version followed 22 units, and seed.json has the history of the rest
-        state = {'version': 2, **load(SEED), 'read_to': state.get('read_to', '')}
     for key, empty in (('units', {}), ('log', []), ('spells', []), ('pending', []), ('known', []), ('read_to', '')): state.setdefault(key, empty)
     state['new'], state['known'] = [], set(state['known'])
     traces, register = load(out / 'traces.json') or {'at': [], 'mw': {}}, load(out / 'units.json') or {}

@@ -18,7 +18,7 @@ concurrency: # one refresh at a time, so there is only ever one chain
 
 env:
   DATA: ${{ github.ref_name == 'main' && 'data' || 'data-next' }}
-  FILES: units.json now.json outages.json traces.json state.json latest.json # the last one is for the old page, until the new one is up
+  FILES: units.json now.json outages.json traces.json state.json
 
 jobs:
   refresh:
