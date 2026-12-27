@@ -195,7 +195,7 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
       <div class="board" id="board" role="group" aria-label="Units, by station. Choose one for its last 24 hours."></div>
       <ul class="key" id="key">
         <li data-look="running" style="--c:var(--run)">Running</li><li data-look="limited" style="--c:var(--limit)">Limited</li><li data-look="charging" class="k-charging">Charging</li>
-        <li data-look="idle" class="k-idle">Off by choice</li><li data-look="out" class="k-out">Out as planned</li><li data-look="out forced" class="k-forced">Forced out</li>
+        <li data-look="idle" class="k-idle">Off by choice</li><li data-look="out" class="k-out">Out as planned</li><li data-look="out forced" class="k-forced">Out, not planned</li>
       </ul>
       <div class="unit" id="unit" hidden></div>
 
@@ -206,7 +206,7 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
 
       <section>
         <div class="head"><h2>Outages ahead</h2><div class="pick" id="months" role="group" aria-label="How far ahead"><button data-months="12" aria-pressed="true">12 months</button><button data-months="36" aria-pressed="false">3 years</button></div></div>
-        <ul class="key"><li style="--c:var(--run)">Planned</li><li style="--c:var(--out)">Forced or unplanned</li><li style="--c:var(--limit)">Limited</li></ul>
+        <ul class="key"><li style="--c:var(--run)">Planned</li><li style="--c:var(--out)">Not planned</li><li style="--c:var(--limit)">Limited</li></ul>
         <div class="ahead"><div class="axis" id="axis" aria-hidden="true"></div><ul class="spells" id="spells"></ul></div>
       </section>
 
