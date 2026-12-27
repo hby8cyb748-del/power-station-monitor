@@ -162,10 +162,13 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
 .gauge i.forced, .forced i { border-color: var(--out); background: repeating-linear-gradient(135deg, var(--out) 0 2px, transparent 2px 8px); }
 .bar i { border-bottom: 0; } .gauge i { border-width: 1px; } .gauge i.out { border-width: 1.5px; } .gauge i.forced { background-size: auto; }
 
+@media (min-width: 752px) { /* two states side by side */
+  .row { column-gap: clamp(9px, 1.6vw, 20px); } .bar { width: clamp(20px, calc(4.16vw - 11px), 33px); }
+}
 @media (min-width: 860px) {
   main { padding-top: 24px; }
   .pair { grid-template-columns: 1fr 1fr; } .station > p, .bar, .bar small { font-size: 13px; }
-  .bar { width: 33px; } .bar i { height: max(12px, calc(var(--size) * 150px)); }
+  .bar i { height: max(12px, calc(var(--size) * 150px)); }
   .find { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0 56px; margin-top: 20px; }
   .tools { display: block; position: sticky; top: 20px; align-self: start; }
   .field { position: static; margin: 0; padding: 0 0 12px; }
@@ -446,7 +449,7 @@ function more(s) {
 }
 function paint(li) {
   const s = sites.get(li.dataset.site), open = opened.has(s.id), odd = group(s.units.filter((u) => ['out', 'limited', 'reserve', 'off', 'mothballed'].includes(u.status)), (u) => [u.status, u.back, u.kind, u.status === 'limited' && u.id].join());
-  const b = button('open', `open ${s.id}`, el('span', '', el('b', '', s.name), el('b', '', s.units.every((u) => u.mw == null) ? 'No reading' : `${s.net < 0 ? `−${whole(-s.net)}` : s.net >= 10 || !s.net ? whole(s.net) : s.net} MW`),
+  const b = button('open', `open ${s.id}`, el('span', '', el('b', '', s.name), el('b', '', s.units.every((u) => u.mw == null) ? 'No reading' : `${s.net < 0 ? `−${whole(-s.net)}` : s.cap >= 30 || !s.net ? whole(s.net) : s.net} MW`),
     el('small', '', !s.state ? STATES[''] : [upper(and(s.fuels).toLowerCase()), SHORT[s.state], word(s.owners[0]) !== word(s.name) && s.owners[0]].filter(Boolean).join(', ')), el('small', '', s.state && `of ${s.cap >= 10 ? whole(s.cap) : s.cap}`),
     odd.map((g) => { const m = el('span', `mark${tint(g[0]) ? '' : ' idle'}`), [u] = g; if (tint(u)) m.style.setProperty('--c', tint(u)); const text = `${{ out: 'out', limited: `limited to ${whole(u.low)} of ${cap(u)} MW`, reserve: 'off by choice', off: 'stopped', mothballed: 'mothballed' }[u.status]}${u.back ? ` until ${brief(u.back)}` : ''}`;
       return el('span', 'flag', m, s.units.length > 1 ? `${label(g)} ${text}` : upper(text)); })));
@@ -482,7 +485,9 @@ function draw() {
   if (k && document.activeElement?.dataset?.k !== k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
 }
 function join() {
-  units = register.units.filter((u) => live.units[u.id]).map((u) => ({ ...u, name: `${u.station} ${u.no}`.trim(), ...live.units[u.id] })); byId = new Map(units.map((u) => [u.id, u]));
+  units = register.units.filter((u) => live.units[u.id]).map((u) => ({ ...u, name: `${u.station} ${u.no}`.trim(), ...live.units[u.id] }));
+  for (const u of units) if (!making(u) && Math.abs(u.mw) < Math.min(5, Math.max(.3, u.cap * .02))) u.mw = 0; // the trickle a stopped unit's meter shows
+  byId = new Map(units.map((u) => [u.id, u]));
   sites = new Map(group(units, (u) => u.site).map((us) => { const [a] = us, owners = [...new Set(us.map((u) => u.owner))].filter(Boolean), fuels = group(us, (u) => u.fuel).sort((a, b) => size(b) - size(a)).map((g) => g[0].fuel);
     return [a.site, { id: a.site, name: a.station, state: a.state, units: us, owners, fuels, cap: Math.round(size(us) * 10) / 10, mw: total(us), net: Math.round(us.reduce((t, u) => t + (u.status === 'charging' ? u.mw : Math.max(0, u.mw || 0)), 0) * 10) / 10,
       find: [a.station, a.state, STATES[a.state], ...owners, ...fuels, ...us.flatMap((u) => [u.id, u.source, u.class])].join(' ').toLowerCase() }]; }));
