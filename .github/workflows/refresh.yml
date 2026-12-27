@@ -1,0 +1,51 @@
+name: Refresh
+
+on:
+  schedule:
+    - cron: '4-59/10 * * * *' # every ten minutes, clear of the busy start of the hour
+  public: # when the repository is made public
+  workflow_dispatch: # the "Run workflow" button
+  push:
+    branches: [main]
+    paths: ['scripts/**', 'tests/**', '.github/workflows/refresh.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh
+
+jobs:
+  refresh:
+    # Private repositories have a monthly limit of free minutes, so the timer only counts once this one is public.
+    if: ${{ github.event_name != 'schedule' || !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        if: github.event_name == 'push'
+        run: python3 -m unittest discover tests
+
+      - name: Read AEMO
+        run: |
+          mkdir -p out
+          if git fetch -q --depth 1 origin data; then
+            for f in latest.json state.json; do git show "FETCH_HEAD:$f" > "out/$f"; done
+          fi
+          python3 scripts/refresh.py out history.csv
+
+      - name: Save
+        if: ${{ !cancelled() && hashFiles('out/latest.json') != '' }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The data branch only ever holds the latest copy, so the repository stays small.
+          tree=$(for f in latest.json state.json; do printf '100644 blob %s\t%s\n' "$(git hash-object -w "out/$f")" "$f"; done | git mktree)
+          git push -q -f origin "$(git commit-tree "$tree" -m 'Latest data'):refs/heads/data"
+          # Events are kept for good in history.csv.
+          git add history.csv 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git commit -q -m "$(tail -n 1 history.csv | cut -d, -f3- | tr ',' ' ')"
+          git push -q origin HEAD:main || { git pull -q --rebase origin main && git push -q origin HEAD:main; }

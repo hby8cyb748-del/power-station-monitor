@@ -1,0 +1,16 @@
+{
+  "units": {
+    "BW03": {"on": true, "since": "2026-12-22T19:00+10:00", "since_day": true},
+    "ER01": {"on": false, "since": "2026-12-07T01:00+10:00", "since_day": true},
+    "SWAN_E": {"on": false, "since": "2026-12-17T23:40+10:00", "since_day": true}
+  },
+  "spells": [
+    {"unit": "KPP_1", "level": "limited", "from": "2026-11-18", "back": "2027-01-28", "first_seen": "2026-11-14", "first_back": "2026-11-27", "told": "2027-01-28"},
+    {"unit": "ER03", "level": "out", "from": "2026-12-30", "back": "2027-01-12", "first_seen": "2026-12-26", "first_back": "2027-01-12", "told": "2027-01-12"}
+  ],
+  "log": [
+    {"at": "2026-12-26", "unit": "ER03", "name": "Eraring 3", "text": "outage listed, 30 Dec to 12 Jan 2027"},
+    {"at": "2026-12-22", "unit": "BW03", "name": "Bayswater 3", "text": "back online after being off since early September"},
+    {"at": "2026-12-07", "unit": "ER01", "name": "Eraring 1", "text": "went offline"}
+  ]
+}
