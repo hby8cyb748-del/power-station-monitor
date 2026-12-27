@@ -2,7 +2,7 @@ name: Refresh
 
 on:
   schedule:
-    - cron: '4-59/10 * * * *' # every ten minutes, clear of the busy start of the hour
+    - cron: '4,14,24,34,44,54 * * * *' # every ten minutes, clear of the busy start of the hour
   public: # when the repository is made public
   workflow_dispatch: # the "Run workflow" button
   push:
