@@ -73,7 +73,7 @@ button { cursor: pointer; }
 /* One unit's last 24 hours. */
 .unit { margin-top: 18px; padding-top: 12px; border-top: 1.5px solid var(--rule); max-width: 640px; }
 .unit header { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; }
-.unit h3 { font-size: 16px; }
+.unit h3 { font-size: 16px; } .unit .ends + p { margin-top: 8px; }
 .plot { position: relative; height: 104px; margin-top: 10px; background: linear-gradient(var(--rule), var(--rule)) top / 100% 1px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 var(--zero, 100%) / 100% 1.5px no-repeat; touch-action: pan-y; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plot .area { fill: var(--well); } .plot .line { fill: none; stroke: var(--run); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
@@ -117,7 +117,7 @@ td.n, th.n { text-align: right; white-space: nowrap; padding-right: 20px; } thea
 .field input::placeholder { color: var(--soft); opacity: 1; }
 .fuels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 0; margin: 0 -7px; }
 .fuels button { padding: 6px 7px 9px; border: 0; border-radius: 4px; background: none; text-align: left; font-size: 14px; line-height: 1.4; }
-.fuels span { display: block; font-size: 13px; opacity: .8; white-space: nowrap; }
+.fuels span { display: block; } .fuels small { display: block; font-size: 13px; opacity: .8; white-space: nowrap; }
 .fuels i { display: block; height: 6px; margin-top: 4px; background: linear-gradient(currentColor, currentColor) 0 / calc(var(--fill) * 100%) 100% no-repeat, color-mix(in srgb, currentColor 18%, transparent); }
 .fuels button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
 .sift .pick { display: flex; margin-top: 14px; } .sift .pick > * { padding: 7px 4px; }
@@ -134,7 +134,8 @@ td.n, th.n { text-align: right; white-space: nowrap; padding-right: 20px; } thea
 .star .full, .star .half { fill: var(--ink); stroke: var(--ink); visibility: hidden; }
 .star[aria-pressed="true"] .full, .star[aria-pressed="mixed"] .half { visibility: visible; }
 .unit .star { width: 34px; padding: 10px 10px 10px 0; }
-.open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; width: 100%; padding: 9px 0 8px; border: 0; background: none; text-align: left; line-height: 1.4; }
+.open { width: 100%; padding: 9px 0 8px; border: 0; background: none; text-align: left; line-height: 1.4; }
+.open > span { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; }
 .open b { font-size: 16px; } .open b:nth-child(2) { text-align: right; white-space: nowrap; }
 .open small { font-size: 13px; color: var(--soft); } .open small:nth-child(3) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .open small:nth-child(4) { text-align: right; white-space: nowrap; }
 .open .flag { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; margin-top: 2px; font-size: 14px; }
@@ -168,7 +169,7 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
   .find { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 0 56px; margin-top: 20px; }
   .tools { display: block; position: sticky; top: 20px; align-self: start; }
   .field { position: static; margin: 0; padding: 0 0 12px; }
-  .fuels { grid-template-columns: minmax(0, 1fr); gap: 0; } .fuels button { display: grid; grid-template-columns: 1fr auto; padding: 5px 8px 8px; } .fuels i { grid-column: 1 / -1; }
+  .fuels { grid-template-columns: minmax(0, 1fr); gap: 0; } .fuels button { padding: 5px 7px 8px; } .fuels span { display: grid; grid-template-columns: 1fr auto; } .fuels i { grid-column: 1 / -1; }
   .found { margin-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -445,10 +446,10 @@ function more(s) {
 }
 function paint(li) {
   const s = sites.get(li.dataset.site), open = opened.has(s.id), odd = group(s.units.filter((u) => ['out', 'limited', 'reserve', 'off', 'mothballed'].includes(u.status)), (u) => [u.status, u.back, u.kind, u.status === 'limited' && u.id].join());
-  const b = button('open', `open ${s.id}`, el('b', '', s.name), el('b', '', s.units.every((u) => u.mw == null) ? 'No reading' : `${s.net < 0 ? `−${whole(-s.net)}` : s.net >= 10 || !s.net ? whole(s.net) : s.net} MW`),
+  const b = button('open', `open ${s.id}`, el('span', '', el('b', '', s.name), el('b', '', s.units.every((u) => u.mw == null) ? 'No reading' : `${s.net < 0 ? `−${whole(-s.net)}` : s.net >= 10 || !s.net ? whole(s.net) : s.net} MW`),
     el('small', '', !s.state ? STATES[''] : [upper(and(s.fuels).toLowerCase()), SHORT[s.state], word(s.owners[0]) !== word(s.name) && s.owners[0]].filter(Boolean).join(', ')), el('small', '', s.state && `of ${s.cap >= 10 ? whole(s.cap) : s.cap}`),
     odd.map((g) => { const m = el('span', `mark${tint(g[0]) ? '' : ' idle'}`), [u] = g; if (tint(u)) m.style.setProperty('--c', tint(u)); const text = `${{ out: 'out', limited: `limited to ${whole(u.low)} of ${cap(u)} MW`, reserve: 'off by choice', off: 'stopped', mothballed: 'mothballed' }[u.status]}${u.back ? ` until ${brief(u.back)}` : ''}`;
-      return el('span', 'flag', m, s.units.length > 1 ? `${label(g)} ${text}` : upper(text)); }));
+      return el('span', 'flag', m, s.units.length > 1 ? `${label(g)} ${text}` : upper(text)); })));
   b.setAttribute('aria-expanded', String(open));
   const gauge = el('span', 'gauge', s.units.map((u) => { const i = el('i', look(u)); i.style.setProperty('--cap', u.cap); i.style.setProperty('--fill', part(u)); return i; })); gauge.setAttribute('aria-hidden', 'true');
   li.replaceChildren(star(s.units.map((u) => u.id), s.name), b, gauge, ...(open ? [more(s)] : []));
@@ -456,7 +457,7 @@ function paint(li) {
 function find() {
   const words = sift.q.toLowerCase().split(/[\s,]+/).filter(Boolean), pass = SHOW[sift.show], near = [...sites.values()].filter((s) => (!sift.state || s.state === sift.state) && words.every((w) => s.find.includes(w)));
   const hit = (u) => (!sift.fuel || kind(u) === sift.fuel) && pass(u), named = (s) => (words.length && s.name.toLowerCase().includes(words.join(' ')) ? 0 : 1), found = near.filter((s) => s.units.some(hit)).sort((a, b) => named(a) - named(b) || SORT[sift.sort](a, b)), tally = FUELS.map((f) => total(near.flatMap((s) => s.units.filter((u) => kind(u) === f && pass(u))))), most = Math.max(...tally, 1);
-  [...$('fuels').children].forEach((b, i) => { b.children[1].textContent = `${whole(tally[i])} MW`; b.children[2].style.setProperty('--fill', tally[i] / most); b.setAttribute('aria-pressed', String(sift.fuel === FUELS[i])); });
+  [...$('fuels').children].forEach((b, i) => { b.querySelector('small').textContent = `${whole(tally[i])} MW`; b.querySelector('i').style.setProperty('--fill', tally[i] / most); b.setAttribute('aria-pressed', String(sift.fuel === FUELS[i])); });
   const us = found.flatMap((s) => s.units.filter(hit)); $('count').textContent = found.length ? `${plural(us.length, 'unit')}, ${plural(found.length, 'station')}, ${whole(total(us))} of ${whole(size(us))} MW` : '';
   $('stations').replaceChildren(...found.map((s) => { let li = rows.get(s.id); if (!li) { li = el('li'); li.dataset.site = s.id; rows.set(s.id, li); paint(li); } return li; }), ...(found.length ? [] : [el('li', 'none', el('p', '', 'Nothing matches.'), button('plain', 'clear', 'Clear the filters'))]));
 }
@@ -505,7 +506,7 @@ async function load() {
   }
 }
 
-$('fuels').append(...FUELS.map((f) => { const b = button('', `fuel ${f}`, el('b', '', f), el('span'), el('i')); b.dataset.fuel = f; return b; }));
+$('fuels').append(...FUELS.map((f) => { const b = button('', `fuel ${f}`, el('span', '', el('b', '', f), el('small'), el('i'))); b.dataset.fuel = f; return b; }));
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.ids) { const add = b.getAttribute('aria-pressed') !== 'true', next = new Set(favs); for (const i of b.ids) add ? next.add(i) : next.delete(i); keep(next); document.querySelectorAll('.star').forEach(press); view() === 'all' ? starred() : draw(); }
