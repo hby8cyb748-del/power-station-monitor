@@ -128,7 +128,7 @@ def read_register(month):
         fuel = 'Battery' if s['DISPATCHTYPE'] == 'BIDIRECTIONAL' else FUELS.get(source[0], 'Other') if source else 'Other'
         units.append({'id': duid, 'site': SAME_STATION.get(s['STATIONID'], s['STATIONID']), 'station': STATION_NAMES.get(s['STATIONID']) or tidy(site),
                       'state': s['REGIONID'].rstrip('1'), 'fuel': fuel, 'source': ' and '.join(x.replace(' (Pipeline)', '').replace(' - non aviation', '').replace(' Storage', '') for x in source) or fuel,
-                      'owner': company(owners.get(s['PARTICIPANTID'], {}).get('NAME') or s['PARTICIPANTID']), 'cap': round(cap, 1),
+                      'owner': company(owners.get(s['PARTICIPANTID'], {}).get('NAME') or s['PARTICIPANTID']), 'cap': neat(cap),
                       'mwh': round(store) if fuel == 'Battery' and store else None, 'class': s['SCHEDULE_TYPE'].capitalize()})
     return {'units': sorted(units, key=lambda u: (u['station'], u['site'], u['id'])), 'others': sorted(others)}
 
