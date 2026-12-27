@@ -1,22 +1,25 @@
+# Each refresh waits ten minutes and then starts the next one. GitHub's own timer can run hours late, so it is
+# only here to start things again if that chain is ever broken.
 name: Refresh
 
 on:
   schedule:
-    - cron: '4,14,24,34,44,54 * * * *' # every ten minutes, clear of the busy start of the hour
+    - cron: '17,47 * * * *'
   public: # when the repository is made public
   workflow_dispatch: # the "Run workflow" button
   push:
     branches: [main]
     paths: ['scripts/**', 'tests/**', '.github/workflows/refresh.yml']
 
-permissions:
-  contents: write
+permissions: {}
 
-concurrency:
+concurrency: # one refresh at a time, so there is only ever one chain
   group: refresh
 
 jobs:
   refresh:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -47,3 +50,25 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -q -m "$(tail -n 1 history.csv | cut -d, -f3- | tr ',' ' ')"
           git push -q origin HEAD:main || { git pull -q --rebase origin main && git push -q origin HEAD:main; }
+
+  again:
+    needs: refresh
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    # This environment has a ten-minute wait timer (Settings, Environments). No machine is running during the wait.
+    environment: ten-minute-wait
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          started=$(gh run view "$GITHUB_RUN_ID" --json startedAt --jq .startedAt)
+          if [ $(( $(date +%s) - $(date -d "$started" +%s) )) -lt 240 ]; then
+            echo '::warning::Not starting another refresh, because the ten-minute-wait environment has no wait timer.'
+            exit 0
+          fi
+          for try in 1 2 3; do gh workflow run refresh.yml --ref main && exit 0; sleep 20; done
+          exit 1

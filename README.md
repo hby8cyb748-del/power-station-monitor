@@ -6,7 +6,7 @@ A live web page showing which generating units are running at nine NSW and Queen
 
 ## How it stays current
 
-A timer in this repository (`.github/workflows/refresh.yml`) runs about every ten minutes. It reads AEMO's public files, works out each unit's status, and saves the result on the `data` branch. The page checks for new figures every minute while it is open. Nothing else is involved, and there is nothing to pay for or sign in to.
+GitHub runs `.github/workflows/refresh.yml`, which reads AEMO's public files, works out each unit's status, and saves the result on the `data` branch. It then waits ten minutes and starts itself again. The page checks for new figures every minute while it is open. Nothing else is involved, and there is nothing to pay for or sign in to.
 
 | What | AEMO file |
 |---|---|
@@ -17,14 +17,16 @@ A timer in this repository (`.github/workflows/refresh.yml`) runs about every te
 
 Every start, stop and moved return date is added to `history.csv`.
 
-## Put it live (once)
+## Settings it needs
 
-1. Settings, General, Danger Zone: change the repository's visibility to public. Free accounts need this for a website, and it starts the timer.
-2. Settings, Pages, Build and deployment: deploy from a branch, choose `main` and `/ (root)`, and save.
+- **Public repository**, because free accounts can't have a website or a wait timer on a private one.
+- **Pages** set to deploy from the `main` branch, `/ (root)`.
+- **Environments**, `ten-minute-wait`: a wait timer of 10 minutes. This is what spaces the refreshes. Without it, each refresh runs once and stops.
 
-## If it stops updating
+## Starting and stopping
 
-Open the Actions tab, choose Refresh, and press Run workflow. GitHub pauses timers in public repositories after 60 days without activity. Each change saved to `history.csv` is a commit, so that shouldn't happen in normal use.
+- **If it stops updating:** open the Actions tab, choose Refresh, and press Run workflow. GitHub's own timer also tries to restart it twice an hour.
+- **To stop it for good:** in the same place, open the menu beside Run workflow and choose Disable workflow, then cancel the run that is waiting.
 
 ## Change it
 
