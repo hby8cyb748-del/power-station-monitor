@@ -4,10 +4,10 @@ permissions: { contents: write }
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: python3 scripts/probe.py /tmp/out.txt || true
+      - run: python3 scripts/probe.py /tmp/out.txt 2>&1 | tee /tmp/log.txt || true
       - run: |
-          mkdir /tmp/o && cp /tmp/out.txt /tmp/o/ && cd /tmp/o && git init -q -b probe-out && git add . && git -c user.name=probe -c user.email=probe@example.invalid commit -qm probe
+          mkdir /tmp/o && cp /tmp/out.* /tmp/log.txt /tmp/o/ && cd /tmp/o && git init -q -b probe-out && git add . && git -c user.name=probe -c user.email=probe@example.invalid commit -qm probe
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe-out
