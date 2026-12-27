@@ -1,0 +1,25 @@
+375 archive days 20251217 to 20261226 750
+365 recent files 202612270000 202612280620
+recent done 66 s; found 320
+20261226 68 s; found 328 of 491
+20261211 103 s; found 423 of 491
+20261126 136 s; found 439 of 491
+20261111 170 s; found 450 of 491
+20261027 204 s; found 453 of 491
+20261012 235 s; found 457 of 491
+20260927 261 s; found 461 of 491
+20260912 292 s; found 467 of 24
+20260828 324 s; found 471 of 20
+20260813 356 s; found 475 of 16
+20260729 382 s; found 475 of 16
+20260714 415 s; found 477 of 15
+20260629 445 s; found 477 of 14
+20260614 481 s; found 478 of 13
+20260530 514 s; found 478 of 13
+20260515 544 s; found 479 of 12
+20260430 575 s; found 479 of 12
+20260415 608 s; found 479 of 12
+events 895 no change found for 10 ['BELHB1', 'CABESSA1', 'CABESSA2', 'KIDSPHG1', 'KIDSPHG2', 'MBAHNTH', 'MVSES1', 'POR03', 'SNUG1', 'YABULU2']
+8308 MTPASA files 202008201200 202612261800
+120 weeks (datetime.datetime(2024, 9, 15, 0, 0, 29, 229037, tzinfo=datetime.timezone(datetime.timedelta(seconds=36000))), '202409141800')
+done 920 s 17818279
