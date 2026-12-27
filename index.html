@@ -422,6 +422,7 @@ function dashboard() {
 // ---- All generators ----
 const sift = { q: '', fuel: '', state: '', show: '', sort: 'cap' }, rows = new Map(), opened = new Set();
 const SHOW = { '': () => true, on: making, off: (u) => ['out', 'limited', 'mothballed'].includes(u.status), choice: (u) => ['reserve', 'standby', 'off'].includes(u.status), mine: (u) => favs.has(u.id) };
+const CLASS = { Scheduled: 'Scheduled by AEMO', 'Semi-scheduled': 'Semi-scheduled, so AEMO can cap it', 'Non-scheduled': 'Not scheduled, only metered', New: 'Not in AEMO’s register yet' };
 const word = (name) => (name || '').toLowerCase().split(' ')[0];
 const SORT = { cap: (a, b) => b.cap - a.cap || a.name.localeCompare(b.name), mw: (a, b) => b.mw - a.mw || b.cap - a.cap, name: (a, b) => a.name.localeCompare(b.name) };
 function more(s) {
@@ -434,10 +435,10 @@ function more(s) {
   box.append(el('h4', '', 'Outages listed'), listed.length ? el('ul', 'dates', listed.map((g) => el('li', '', el('span', '', span(g[0].from, g[0].back)), el('span', '', many ? [el('b', '', label(g.map((q) => q.u))), ' ', lower(plan(g[0], g[0].u))] : plan(g[0], g[0].u)))))
     : el('p', 'note', s.units.every(natural) ? 'Wind and solar farms don’t report these to AEMO.' : 'None in the next three years.'));
   const log = live.log.filter((e) => ids.includes(e.unit)).slice(0, 6); if (log.length) box.append(el('h4', '', 'What has changed'), el('ul', 'dates', log.map((e) => change(e, many ? el('b', '', label([byId.get(e.unit)])) : 'It'))));
-  const by = (key) => { const g = group(s.units, (u) => u[key]); return g.length > 1 ? g.map((us) => `${label(us)}: ${us[0][key]}`).join('. ') : g[0][0][key]; };
+  const by = (key, say = (v) => v) => { const g = group(s.units, (u) => u[key]); return g.length > 1 ? g.map((us) => `${label(us)}: ${say(us[0][key])}`).join('. ') : say(g[0][0][key]); };
   const lines = ids.map((i) => traces?.mw[i]).filter(Boolean).flatMap((l) => l.filter((v) => v != null)), mean = lines.reduce((t, v) => t + Math.max(0, v), 0) / (lines.length / s.units.length || 1), store = s.units.reduce((t, u) => t + (u.mwh || 0), 0), cells = s.units.filter((u) => u.mwh);
-  const facts = [['Owner', by('owner')], ['Energy', by('source')], ['Capacity', `${s.cap >= 10 ? whole(s.cap) : s.cap} MW${many ? ` (${s.units.map(cap).join(' + ')})` : ''}`], store && ['Storage', `${whole(store)} MWh, ${(store / size(cells)).toFixed(1)} hours at full output`],
-    lines.length && ['24-hour average', `${mean >= 10 ? whole(mean) : mean.toFixed(1)} MW, ${Math.round((mean / s.cap) * 100)}% of capacity`], ['State', STATES[s.state]], ['Dispatch', by('class')], [many ? 'AEMO IDs' : 'AEMO ID', ids.join(', ')]];
+  const facts = [['Owner', by('owner')], ['Energy', upper(and([...new Set(s.units.map((u) => u.source))]).toLowerCase())], ['Capacity', `${s.cap >= 10 ? whole(s.cap) : s.cap} MW${many ? ` (${s.units.map(cap).join(' + ')})` : ''}`], store && ['Storage', `${whole(store)} MWh, ${(store / size(cells)).toFixed(1)} hours at full output`],
+    lines.length && ['24-hour average', `${mean >= 10 ? whole(mean) : mean.toFixed(1)} MW, ${Math.round((mean / s.cap) * 100)}% of capacity`], ['State', STATES[s.state]], ['Dispatch', by('class', (c) => CLASS[c])], [many ? 'AEMO IDs' : 'AEMO ID', ids.join(', ')]];
   box.append(el('h4', '', 'Details'), el('dl', '', facts.filter((f) => f && f[1]).map(([a, b]) => [el('dt', '', a), el('dd', '', b)]))); return box;
 }
 function paint(li) {

@@ -1,8 +1,14 @@
 # Power station units
 
-A live web page showing which generating units are running at nine NSW and Queensland power stations, and when the others are due back: Bayswater, Eraring, Vales Point, Mt Piper, Callide, Kogan Creek, Millmerran, Swanbank E and Wivenhoe.
+A live web page showing every generator and battery that AEMO meters in NSW, Queensland, Victoria, South Australia and Tasmania: what each unit is making, whether it is running, limited or out, and when it is due back. You choose favourites, and they make up the dashboard.
 
 **Page:** https://hby8cyb748-del.github.io/power-station-monitor/
+
+## Favourites
+
+Open **All generators** and tap a star. A station's star takes in all its units. Open a station to choose single units. Favourites are saved in the browser, so each device has its own. **Copy link for another device** on the dashboard makes a link that carries them across.
+
+Until someone chooses, the dashboard shows Bayswater, Eraring, Vales Point, Mt Piper, Callide, Kogan Creek, Millmerran, Swanbank E and Wivenhoe.
 
 ## How it stays current
 
@@ -14,8 +20,21 @@ GitHub runs `.github/workflows/refresh.yml`, which reads AEMO's public files, wo
 | Availability to the end of tomorrow | `PDPASA_DUIDAvailability`, every half hour |
 | Availability for the coming week | `STPASA_DUIDAvailability`, every hour |
 | Outages out to three years | `MTPASA_DUIDAvailability`, Monday to Saturday |
+| Names, owners, fuels and sizes | AEMO's register in the monthly data archive |
 
-Every start, stop and moved return date is added to `history.csv`.
+Wind and solar farms don't report availability to AEMO, so they have output but no return dates.
+
+The `data` branch only ever holds the latest copy:
+
+| File | What's in it |
+|---|---|
+| `units.json` | Who's who: station, owner, state, fuel, size |
+| `now.json` | Each unit's output and status, and recent changes |
+| `outages.json` | Every outage and limit that is listed |
+| `traces.json` | The last 24 hours of output, every 20 minutes |
+| `state.json` | What the script remembers between runs |
+
+Once a day, the day's starts, stops and moved return dates are added to `history.csv`. Starts and stops are kept for coal units and for gas units of 200 MW or more, and outages for everything of 50 MW or more except batteries.
 
 ## Settings it needs
 
@@ -30,9 +49,10 @@ Every start, stop and moved return date is added to `history.csv`.
 
 ## Change it
 
-- **Units:** edit the list near the top of `scripts/refresh.py`, using AEMO's unit IDs.
-- **Page:** everything is in `index.html`.
+- **Page:** everything is in `index.html`. The favourites to start with are in `FIRST`, near the top of its script.
+- **Names:** new generators appear by themselves. To fix a name that AEMO's register has wrong, add it to `STATION_NAMES` in `scripts/refresh.py` and raise `READER` by one.
 - **Tests:** `python3 -m unittest discover tests`
+- **Trying things out:** changes pushed to a branch called `next` are tested and run once, and saved to `data-next` instead of `data`.
 
 ## Credits
 
