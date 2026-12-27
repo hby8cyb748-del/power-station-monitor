@@ -3,46 +3,28 @@
 
     python3 scripts/refresh.py OUT [HISTORY.csv]
 
-OUT holds latest.json (what the page reads) and state.json (what this script remembers between runs).
-New events are also added to HISTORY.csv.
+OUT gets the files the page reads (units.json, now.json, outages.json and traces.json) and state.json, which is what
+this script remembers between runs. New events are added to HISTORY.csv once a day.
 """
-import collections, csv, datetime as dt, gzip, io, json, pathlib, re, sys, time, urllib.request, zipfile
+import collections, csv, datetime as dt, gzip, io, json, pathlib, re, sys, time, urllib.parse, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = 'https://www.nemweb.com.au/REPORTS/CURRENT/'
+ARCHIVE = 'https://www.nemweb.com.au/Data_Archive/Wholesale_Electricity/MMSDM/{0:%Y}/MMSDM_{0:%Y_%m}/MMSDM_Historical_Data_SQLLoader/DATA/'
 AGENT = 'power-station-monitor (https://github.com/hby8cyb748-del/power-station-monitor)'
 AEST = dt.timezone(dt.timedelta(hours=10))  # AEMO's clock, which has no daylight saving
 HALF, HOUR, DAY = dt.timedelta(minutes=30), dt.timedelta(hours=1), dt.timedelta(days=1)
-ON = 5    # MW. At or above this, a unit is generating.
-CUT = 50  # MW. A unit that is short by less than this counts as unrestricted.
 
-Unit = collections.namedtuple('Unit', 'id station no state fuel cap')
-UNITS = [Unit(*(int(x) if i == 5 else x for i, x in enumerate(row.split('|')))) for row in '''
-BW01|Bayswater|1|NSW|Coal|660
-BW02|Bayswater|2|NSW|Coal|685
-BW03|Bayswater|3|NSW|Coal|685
-BW04|Bayswater|4|NSW|Coal|685
-ER01|Eraring|1|NSW|Coal|720
-ER02|Eraring|2|NSW|Coal|720
-ER03|Eraring|3|NSW|Coal|720
-ER04|Eraring|4|NSW|Coal|720
-VP5|Vales Point|5|NSW|Coal|660
-VP6|Vales Point|6|NSW|Coal|660
-MP1|Mt Piper|1|NSW|Coal|730
-MP2|Mt Piper|2|NSW|Coal|730
-CALL_B_1|Callide|B1|QLD|Coal|350
-CALL_B_2|Callide|B2|QLD|Coal|350
-CPP_3|Callide|C3|QLD|Coal|466
-CPP_4|Callide|C4|QLD|Coal|466
-KPP_1|Kogan Creek||QLD|Coal|744
-MPP_1|Millmerran|1|QLD|Coal|435
-MPP_2|Millmerran|2|QLD|Coal|435
-SWAN_E|Swanbank E||QLD|Gas|385
-W/HOE#1|Wivenhoe|1|QLD|Pumped hydro|285
-W/HOE#2|Wivenhoe|2|QLD|Pumped hydro|285'''.split('\n')[1:]]
-IDS = {u.id for u in UNITS}
-NAME = {u.id: f'{u.station} {u.no}'.strip() for u in UNITS}
-KIND = {'PLANBASIC': 'planned', 'PLANEXTEND': 'planned, extended', 'UNPLANFORCED': 'forced', 'UNPLANMAINT': 'unplanned maintenance'}
+FUELS = {'Black coal': 'Coal', 'Brown coal': 'Coal', 'Hydro': 'Hydro', 'Wind': 'Wind', 'Solar': 'Solar', 'Battery Storage': 'Battery',
+         'Natural Gas (Pipeline)': 'Gas', 'Coal seam methane': 'Gas', 'Coal mine waste gas': 'Gas', 'Landfill biogas methane': 'Gas',
+         'Diesel oil': 'Diesel', 'Kerosene - non aviation': 'Diesel', 'Bagasse': 'Biomass', 'Biomass and industrial materials': 'Biomass'}
+# Where AEMO's register is misspelt, out of date or unclear.
+STATION_NAMES = {'CALLIDEC': 'Callide', 'SWANBANK': 'Swanbank E', 'VP': 'Vales Point', 'SNOWY2': 'Upper Tumut', 'ERGT01': 'Eraring gas turbine',
+                 'FINLEYSF': 'Finley Solar Farm', 'MARYRSF': 'Maryborough Solar Farm'}
+SAME_STATION = {'CALLIDEC': 'CALLIDE'}
+UNIT_LABELS = {'CALL_B_1': 'B1', 'CALL_B_2': 'B2', 'CPP_3': 'C3', 'CPP_4': 'C4'}
+UNIT_FUELS = {'ERGT01': 'Diesel oil', 'TULLYSM1': 'Bagasse'}
+KIND = {'UNPLANFORCED': 'forced', 'UNPLANMAINT': 'unplanned maintenance', 'PLANBASIC': 'planned', 'PLANEXTEND': 'planned, extended'}
 
 iso = lambda t: t.isoformat(timespec='minutes')
 moment = dt.datetime.fromisoformat
@@ -50,6 +32,8 @@ stamp_time = lambda s: dt.datetime.strptime(s, '%Y%m%d%H%M').replace(tzinfo=AEST
 aemo_time = lambda s: dt.datetime.strptime(s, '%Y/%m/%d %H:%M:%S').replace(tzinfo=AEST)
 day_start = lambda s: dt.datetime.fromisoformat(s).replace(hour=4, tzinfo=AEST)  # a trading day runs from 4 am
 number = lambda s: float(s) if s not in ('', None) else None
+on_at = lambda cap: min(5, max(.3, cap * .02))            # MW at which a unit of this size counts as generating
+cut_at = lambda cap: 50 if cap >= 250 else max(5, cap / 5)  # MW a unit must be short by before it counts as limited
 
 
 # ---- AEMO's files ----
@@ -74,94 +58,182 @@ def listing(folder):
     return dict(sorted(found.items()))
 
 
-def table(url):
-    """The rows for our units in one AEMO file, keyed by the file's own column names."""
-    archive, head, at, rows = zipfile.ZipFile(io.BytesIO(get(url))), [], None, []
+def table(url, wanted=None):
+    """The rows of one AEMO file, keyed by the file's own column names."""
+    archive, head = zipfile.ZipFile(io.BytesIO(get(url))), []
     with archive.open(archive.namelist()[0]) as f:
-        for line in io.TextIOWrapper(f, 'utf-8', 'replace'):
-            if line.startswith('I,'):
-                head = line.strip().split(','); at = head.index('DUID')
-            elif line.startswith('D,'):
-                cells = line.rstrip('\r\n').split(',')
-                if cells[at] in IDS: rows.append(dict(zip(head, (c.strip('"') for c in cells))))
-    return rows
+        for cells in csv.reader(io.TextIOWrapper(f, 'utf-8', 'replace')):
+            if not cells: continue
+            if cells[0] == 'I': head = cells[4:]; at = 4 + head.index('DUID') if 'DUID' in head else None
+            elif cells[0] == 'D' and (wanted is None or cells[at] in wanted): yield dict(zip(head, cells[4:]))
 
 
-def half_hours(url):
-    """{unit: [[start, end, MW offered, MW available, recall hours], ...]}, equal neighbours joined."""
+# ---- Who's who ----
+
+def tidy(name):
+    """AEMO's station names, without the shouting and the parts that every name has."""
+    name = re.sub(r'\s+', ' ', name).strip()
+    if name.isupper(): name = name.title()
+    name = re.sub(r'\s*\((?:BESS|[^)]*Pumps)\)', '', name, flags=re.I)
+    name = re.sub(r'''["']([A-Z])["']''', r'\1', name)
+    name = re.sub(r'(?:battery )?energy storage system|\bBESS(?=\d|\b)', 'battery ', name, flags=re.I)
+    name = re.sub(r'(?:hydro )?power (?:station|plant)\b', '', name, flags=re.I)
+    name = re.sub(r'windfarm', 'Wind Farm', re.sub(r',? units .*$', '', name, flags=re.I), flags=re.I)
+    return re.sub(r'\s+', ' ', name).strip()
+
+
+def company(name):
+    name = re.sub(r'\s+', ' ', name or '').strip()
+    if name.isupper(): name = name.title()
+    return re.sub(r'[ ,]+(?:\(?(?:pty|proprietary)\.? )?(?:ltd|limited)\.?\)?$', '', name, flags=re.I)
+
+
+def read_register(month):
+    """Every generating unit and battery in AEMO's register for that month, and the IDs of everything else in it, such as pumps."""
+    base = ARCHIVE.format(month); links = re.findall(r'href="([^"]+\.zip)"', get(base).decode('utf-8', 'replace'), re.I)
+
+    def load(name):
+        link = next((x for x in links if re.search(rf'(?:%23|#){name}(?:%23|#)FILE01', x, re.I)), None)
+        if not link: raise ValueError(f'{name} is missing')
+        return list(table(urllib.parse.urljoin(base, link.replace('#', '%23'))))
+    newest = lambda rows, key, order: {r[key]: r for r in sorted(rows, key=order)}
+    version = lambda r: (r['EFFECTIVEDATE'], int(r['VERSIONNO']))
+    summary = newest(load('DUDETAILSUMMARY'), 'DUID', lambda r: r['START_DATE'])
+    detail = newest(load('DUDETAIL'), 'DUID', version)
+    stations = {r['STATIONID']: r['STATIONNAME'] for r in load('STATION')}
+    owners = newest(load('PARTICIPANT'), 'PARTICIPANTID', lambda r: r['LASTCHANGED'])
+    sets = {r['GENSETID']: r for r in load('GENUNITS')}
+    parts = collections.defaultdict(dict)
+    for r in load('DUALLOC'): parts[r['DUID']].setdefault(version(r), []).append(r['GENSETID'])
+
+    units, others = [], []
+    for duid, s in summary.items():
+        site = stations.get(s['STATIONID'], s['STATIONID'])
+        if s['DISPATCHTYPE'] == 'LOAD' or 'Dummy' in site or s['END_DATE'][:10] < f'{month:%Y/%m/%d}': others.append(duid); continue
+        made = [sets[g] for g in parts[duid][max(parts[duid])] if g in sets] if parts[duid] else []
+        source = [UNIT_FUELS[duid]] if duid in UNIT_FUELS else sorted({g['CO2E_ENERGY_SOURCE'] for g in made} - {''})
+        d = detail.get(duid, {})
+        cap = number(d.get('MAXCAPACITY')) or number(d.get('REGISTEREDCAPACITY')) or 0
+        store = number(d.get('MAXSTORAGECAPACITY')) or sum(number(g.get('MAXSTORAGECAPACITY')) or 0 for g in made)
+        fuel = 'Battery' if s['DISPATCHTYPE'] == 'BIDIRECTIONAL' else FUELS.get(source[0], 'Other') if source else 'Other'
+        units.append({'id': duid, 'site': SAME_STATION.get(s['STATIONID'], s['STATIONID']), 'station': STATION_NAMES.get(s['STATIONID']) or tidy(site),
+                      'state': s['REGIONID'].rstrip('1'), 'fuel': fuel, 'source': ' and '.join(x.replace(' (Pipeline)', '').replace(' - non aviation', '').replace(' Storage', '') for x in source) or fuel,
+                      'owner': company(owners.get(s['PARTICIPANTID'], {}).get('NAME') or s['PARTICIPANTID']), 'cap': round(cap, 1),
+                      'mwh': round(store) if fuel == 'Battery' and store else None, 'class': s['SCHEDULE_TYPE'].capitalize()})
+    label(units)
+    return {'units': sorted(units, key=lambda u: (u['station'], u['site'], u['no'].zfill(4), u['id'])), 'others': sorted(others)}
+
+
+def label(units):
+    """Short names for the units of one station, such as 3, or Battery and Solar where it has both."""
+    groups = collections.defaultdict(list)
+    for u in units: groups[u['site']].append(u)
+    for mine in groups.values():
+        digits = {u['id']: (re.search(r'(\d+)$', u['id']) or [0, ''])[1].lstrip('0') for u in mine}
+        for u in mine:
+            n, alike = digits[u['id']], [x for x in mine if x['fuel'] == u['fuel']]
+            if len(mine) == 1: u['no'] = ''
+            elif len(alike) < len(mine): u['no'] = u['fuel'] if len(alike) == 1 else f"{u['fuel']} {n}"
+            elif n and len(set(digits.values())) == len(mine): u['no'] = n
+            else: u['no'] = u['id'][next(i for i in range(99) if len({x['id'][i:i + 1] for x in mine}) > 1):]
+            u['no'] = UNIT_LABELS.get(u['id'], u['no'])
+
+
+Unit = collections.namedtuple('Unit', 'id name fuel cap')
+
+
+# ---- Live output ----
+
+def read_output(state, traces, book, now):
+    """Take in every new reading: the latest output, each unit's last 24 hours, and who started or stopped."""
+    files, since = listing('Dispatch_SCADA'), f'{now - DAY:%Y%m%d%H%M}'
+    recent, last = set(list(files)[-36:]), state['read_to']
+    want = [s for s in files if s >= since and (s in recent and s > last or s[-2:] in ('00', '20', '40') and s not in traces['at'])]
+
+    def one(run):
+        try: return {r['DUID']: number(r['SCADAVALUE']) for r in table(files[run])}
+        except Exception as e: print(f'Skipped {run}: {e}')
+    with ThreadPoolExecutor(8) as pool: got = [(run, row) for run, row in zip(want, pool.map(one, want)) if row]
+    for run, row in got:
+        for duid in row.keys() - state['units'].keys(): state['units'][duid] = {'new': True}
+        for duid, me in state['units'].items():
+            mw = row.get(duid)
+            if mw is None: continue
+            if run >= me.get('at', ''): me.update(mw=round(mw, 1), at=run)
+            if run <= last and not me.get('new') or duid not in book: continue
+            u = book[duid]; on = mw >= on_at(u.cap)
+            me.setdefault('on', on)
+            if on == me['on']: me.pop('turn', None)
+            elif 'turn' not in me: me['turn'] = run  # one odd reading is not a change, two in a row are
+            else:
+                me.update(on=on, since=iso(stamp_time(me.pop('turn')))); me.pop('since_day', None)
+                if not me.get('new') and (u.fuel == 'Coal' or u.fuel == 'Gas' and u.cap >= 200): record(state, me['since'], u, 'back online' if on else 'went offline')
+        if run[-2:] in ('00', '20', '40'): keep(traces, run, row)
+    for me in state['units'].values(): me.pop('new', None)
+    while traces['at'] and traces['at'][0] < since:
+        traces['at'].pop(0)
+        for line in traces['mw'].values(): line.pop(0)
+    if got: state['read_to'] = max(last, got[-1][0])
+    if not state['read_to']: raise ValueError('No output could be read')
+
+
+def keep(traces, run, row):
+    """Put one reading of every unit in its place in the last 24 hours."""
+    i = next((i for i, s in enumerate(traces['at']) if s > run), len(traces['at']))
+    for duid in row.keys() - traces['mw'].keys(): traces['mw'][duid] = [None] * len(traces['at'])
+    traces['at'].insert(i, run)
+    for duid, line in traces['mw'].items(): v = row.get(duid); line.insert(i, None if v is None else round(v))
+
+
+def record(state, at, u, text):
+    entry = {'at': at, 'unit': u.id, 'name': u.name, 'text': text}
+    state['log'].insert(0, entry); state['pending'].append(entry); state['new'].append(entry)
+
+
+# ---- What AEMO lists as available ----
+
+def half_hours(url, book):
+    """{unit: [[start, end, offered?, MW available, recall hours], ...]}, near-equal neighbours joined. Not wind or solar farms, which don't report it."""
     out = collections.defaultdict(list)
-    for r in sorted(table(url), key=lambda r: r['INTERVAL_DATETIME']):
-        end = aemo_time(r['INTERVAL_DATETIME']); mine = out[r['DUID']]
-        cell = [number(r[f'GENERATION_{k}']) for k in ('MAX_AVAILABILITY', 'PASA_AVAILABILITY', 'RECALL_PERIOD')]
-        if mine and mine[-1][2:] == cell and mine[-1][1] == iso(end - HALF): mine[-1][1] = iso(end)
-        else: mine.append([iso(end - HALF), iso(end), *cell])
+    for r in sorted(table(url, book), key=lambda r: r['INTERVAL_DATETIME']):
+        free = number(r['GENERATION_PASA_AVAILABILITY'])
+        if free is None: continue
+        end, mine, cap = aemo_time(r['INTERVAL_DATETIME']), out[r['DUID']], book[r['DUID']].cap
+        offered, least = (number(r['GENERATION_MAX_AVAILABILITY']) or 0) >= on_at(cap), on_at(cap)
+        p = mine[-1] if mine else None
+        if p and p[1] == iso(end - HALF) and p[2] == offered and abs(p[3] - free) <= cap * .03 and (p[3] < least) == (free < least): p[1] = iso(end); p[3] = min(p[3], free)
+        else: mine.append([iso(end - HALF), iso(end), offered, free, number(r['GENERATION_RECALL_PERIOD'])])
     return out
 
 
-def days(url):
+def days(url, book, before='9999'):
     """{unit: [[first day, day after the last, MW available, AEMO's state, recall days], ...]}"""
     out = collections.defaultdict(list)
-    for r in sorted(table(url), key=lambda r: r['DAY']):
+    for r in sorted(table(url, book), key=lambda r: r['DAY']):
         d = aemo_time(r['DAY']).date(); mine = out[r['DUID']]
+        if str(d) >= before: continue
         cell = [number(r['PASAAVAILABILITY']), r.get('PASAUNITSTATE', ''), number(r.get('PASARECALLTIME'))]
         if mine and mine[-1][2:] == cell and mine[-1][1] == str(d): mine[-1][1] = str(d + DAY)
         else: mine.append([str(d), str(d + DAY), *cell])
     return out
 
 
-# ---- Live output ----
-
-def read_output(state, now):
-    """Collect the last day of output, then note every unit that started or stopped."""
-    files, have = listing('Dispatch_SCADA'), state['samples']
-    since, recent = f'{now - DAY:%Y%m%d%H%M}', set(list(files)[-36:])
-    want = [s for s in files if s >= since and s not in have and (s in recent or s.endswith('0'))]
-
-    def one(run):
-        try: got = {r['DUID']: number(r['SCADAVALUE']) for r in table(files[run])}
-        except Exception as e: print(f'Skipped {run}: {e}'); return None
-        return [None if got.get(u.id) is None else round(got[u.id], 1) for u in UNITS] if got else None
-    with ThreadPoolExecutor(8) as pool:
-        for run, row in zip(want, pool.map(one, want)):
-            if row: have[run] = row
-    for run in [s for s in have if s < since]: del have[run]
-    if not have: raise ValueError('No output could be read')
-
-    for run in sorted(s for s in have if s > state['read_to']):
-        for u, mw in zip(UNITS, have[run]):
-            if mw is None: continue
-            me, on = state['units'].setdefault(u.id, {}), mw >= ON
-            me.setdefault('on', on)
-            if on == me['on']: me.pop('turn', None)
-            elif 'turn' not in me: me['turn'] = run  # one odd reading is not a change, two in a row are
-            else:
-                me.update(on=on, since=iso(stamp_time(me.pop('turn'))), since_day=False)
-                if u.fuel != 'Pumped hydro': record(state, me['since'], u.id, 'back online' if on else 'went offline')
-        state['read_to'] = run
-
-
-def record(state, at, unit, text):
-    state['log'].insert(0, {'at': at, 'unit': unit, 'name': NAME[unit], 'text': text}); state['new'].append(state['log'][0])
-
-
-# ---- What AEMO lists as available ----
-
-def read_outlook(state, now, problems):
+def read_outlook(state, book, now, problems):
     """Keep the newest pre-dispatch, short term and medium term files, fetching only what has changed."""
-    def refresh(key, files, run, reader):
-        if (state.get(key) or {}).get('run') != run: state[key] = {'run': run, 'units': reader(files[run])}
+    def refresh(key, files, run, read):
+        if (state.get(key) or {}).get('run') != run: state[key] = {'run': run, 'units': read(files[run])}
     for key, folder, gap in (('pd', 'PDPASA_DUIDAvailability', 25), ('st', 'STPASA_DUIDAvailability', 55)):
         try:
             if now - stamp_time((state.get(key) or {}).get('run', '200001010000')) > dt.timedelta(minutes=gap):
-                files = listing(folder); refresh(key, files, list(files)[-1], half_hours)
+                files = listing(folder); refresh(key, files, list(files)[-1], lambda url: half_hours(url, book))
         except Exception as e: problems.append(f'{folder}: {e}')
     try:
         if now - moment(state.get('mt_checked', '2000-01-01T00:00+10:00')) > dt.timedelta(minutes=50):
             files = listing('MTPASA_DUIDAvailability')
-            refresh('mt', files, list(files)[-1], days)
+            refresh('mt', files, list(files)[-1], lambda url: days(url, book))
             # A run covers the days from the next Sunday on, so this week's days are in the last run before this week.
-            sunday = (now - DAY * ((now.weekday() + 1) % 7)).strftime('%Y%m%d0000')
-            refresh('week', files, [r for r in files if r < sunday][-1], days)
+            sunday = now - DAY * ((now.weekday() + 1) % 7)
+            refresh('week', files, [r for r in files if r < f'{sunday:%Y%m%d}0000'][-1], lambda url: days(url, book, str((sunday + DAY * 7).date())))
             state['mt_checked'] = iso(now)
     except Exception as e: problems.append(f'MTPASA_DUIDAvailability: {e}')
 
@@ -169,40 +241,40 @@ def read_outlook(state, now, problems):
 Part = collections.namedtuple('Part', 'start end available offered recall exact')
 
 
-def day_list(unit, state):
-    new = ((state.get('mt') or {}).get('units') or {}).get(unit, [])
-    old = ((state.get('week') or {}).get('units') or {}).get(unit, [])
+def day_list(duid, state):
+    new = ((state.get('mt') or {}).get('units') or {}).get(duid, [])
+    old = ((state.get('week') or {}).get('units') or {}).get(duid, [])
     first = new[0][0] if new else '9999'
     return [[a, min(b, first), *rest] for a, b, *rest in old if a < first] + new
 
 
-def timeline(unit, state, now, daily):
+def timeline(duid, state, now, daily):
     """What is listed as available from now on: half hours for the coming week, then days."""
     parts = []
     for key, stale in (('pd', 6), ('st', 12)):
         saved = state.get(key)
         if not saved or now - stamp_time(saved['run']) > HOUR * stale: continue
-        for a, b, offered, available, recall in saved['units'].get(unit, []):
+        for a, b, offered, free, recall in saved['units'].get(duid, []):
             a = max(moment(a), parts[-1].end if parts else now); b = moment(b)
-            if b > a and available is not None: parts.append(Part(a, b, available, offered, recall, True))
+            if b > a: parts.append(Part(a, b, free, offered, recall, True))
     first, last = (parts[0].start, parts[-1].end) if parts else (None, None)
-    for a, b, available, _, _ in daily:
+    for a, b, free, _, _ in daily:
         a, b = max(day_start(a), now), day_start(b)
         for x, y in ((a, b),) if first is None else ((a, min(b, first)), (max(a, last), b)):
-            if y > x and available is not None: parts.append(Part(x, y, available, None, None, False))
+            if y > x and free is not None: parts.append(Part(x, y, free, None, None, False))
     return sorted(parts, key=lambda p: p.start)
 
 
 def label_at(daily, t):
     d = str((t - HOUR * 4).date())
-    return next((label for a, b, _, label, _ in daily if a <= d < b), '')
+    return next((state for a, b, _, state, _ in daily if a <= d < b), '')
 
 
 def usual(daily, t, cap):
     """The unit's normal availability at that time of year: the nearest day AEMO lists with no derating."""
     d = (t - HOUR * 4).date(); best = None
-    for a, b, mw, label, _ in daily:
-        if label != 'NODERATINGS' or not mw: continue
+    for a, b, mw, state, _ in daily:
+        if state != 'NODERATINGS' or not mw: continue
         a, b = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
         away = (a - d).days if d < a else (d - b).days + 1 if d >= b else 0
         if best is None or away < best[0]: best = (away, mw)
@@ -210,33 +282,32 @@ def usual(daily, t, cap):
 
 
 def level(part, u, daily):
-    label = label_at(daily, part.start)
-    if label == 'RETIRED' and not part.exact: return 'retired'
-    if part.available < ON: return 'reserve' if label in ('INACTIVERESERVE', 'MOTHBALLED') else 'out'
-    if u.fuel == 'Coal' and part.offered is not None and part.offered < ON: return 'reserve'
-    return 'limited' if usual(daily, part.start, u.cap) - part.available >= CUT else 'ok'
+    state = label_at(daily, part.start)
+    if state == 'RETIRED' and not part.exact: return 'retired'
+    if part.available < on_at(u.cap): return {'INACTIVERESERVE': 'reserve', 'MOTHBALLED': 'mothballed'}.get(state, 'out')
+    if u.fuel == 'Coal' and part.offered is False: return 'reserve'
+    return 'limited' if usual(daily, part.start, u.cap) - part.available >= cut_at(u.cap) else 'ok'
 
 
 def windows(u, parts, daily, now):
-    """Join the timeline into spells of out, limited, in reserve and retired."""
+    """Join the timeline into spells of out, limited, in reserve, mothballed and retired."""
     out, edge = [], max((p.end for p in parts if p.exact), default=now)
     for p in parts:
-        lv, label = level(p, u, daily), label_at(daily, p.start)
-        kind, sharp = next((v for k, v in KIND.items() if label.endswith(k)), None), p.exact and p.end < edge
+        lv, state = level(p, u, daily), label_at(daily, p.start)
+        kind, sharp = next((v for k, v in KIND.items() if state.endswith(k)), None), p.exact and p.end < edge
         w = out[-1] if out else None
         if w and w['level'] == lv and p.start - w['end'] <= HOUR: w.update(end=p.end, exact_end=sharp, low=min(w['low'], p.available), kind=w['kind'] or kind)
         else: out.append({'unit': u.id, 'level': lv, 'start': p.start, 'end': p.end, 'exact_start': p.exact, 'exact_end': sharp, 'low': p.available, 'kind': kind, 'full': None})
     for a, b in zip(out, out[1:]):
         # A few hours of rising output after a unit returns is part of the return, not a new restriction.
         if a['level'] in ('out', 'reserve') and b['level'] == 'limited' and b['end'] - b['start'] < DAY * 3: a['full'] = b['end']; b['level'] = 'ok'
-    end = parts[-1].end if parts else None
-    keep = []
+    end, found = parts[-1].end if parts else None, []
     for w in out:
         long = w['end'] - w['start']
         if w['level'] == 'ok' or w['level'] == 'limited' and long < HOUR * 2: continue
         if w['level'] == 'reserve' and long < DAY and w['start'] > now: continue
-        w['open'] = w['end'] == end; keep.append(w)
-    return keep
+        w['open'] = w['end'] == end; found.append(w)
+    return found
 
 
 def written(t, exact): return iso(t) if exact else str((t - HOUR * 4).date())
@@ -244,51 +315,57 @@ def written(t, exact): return iso(t) if exact else str((t - HOUR * 4).date())
 
 # ---- Put it together ----
 
-def follow(state, found, now):
+def follow(state, found, book, now):
     """Carry each spell's history from run to run, and note new outages and moved return dates."""
-    old, state['spells'], used = state['spells'], [], set()
-    say = lambda s: 'further notice' if not s else f'{moment(s).day} {moment(s):%b %Y}' if moment(s).year != now.year else f'{moment(s).day} {moment(s):%b}'
+    old = collections.defaultdict(list)
+    for s in state['spells']: old[s['unit']].append(s)
+    state['spells'] = []
+    say = lambda s: 'further notice' if not s else f'{moment(s).day} {moment(s):%b}' + ('' if moment(s).year == now.year else f' {moment(s).year}')
+    loud = lambda duid: book[duid].fuel != 'Battery' and book[duid].cap >= 50
     for w in found:
         start, back = written(w['start'], w['exact_start']), None if w['open'] else written(w['end'], w['exact_end'])
-        far = back or '9999-12-31'
-        i = next((i for i, s in enumerate(old) if i not in used and s['unit'] == w['unit'] and s['level'] == w['level']
-                  and s['from'][:10] <= far[:10] and start[:10] <= (s['back'] or '9999-12-31')[:10]), None)
+        far, u = back or '9999-12-31', book[w['unit']]
+        s = next((s for s in old[u.id] if 'used' not in s and s['level'] == w['level'] and s['from'][:10] <= far[:10] and start[:10] <= (s['back'] or '9999-12-31')[:10]), None)
         near, big = w['start'] < now + DAY * 60, w['level'] == 'out' or w['end'] - w['start'] >= DAY
-        if i is None:
-            s = {'unit': w['unit'], 'level': w['level'], 'from': start, 'first_seen': iso(now)[:10], 'first_back': back, 'told': back}
-            if near and big and w['level'] in ('out', 'limited') and not state['first_run']:
+        tell = near and big and loud(u.id) and w['level'] in ('out', 'limited', 'reserve')
+        if s is None:
+            new = {'unit': u.id, 'level': w['level'], 'from': start, 'first_seen': iso(now)[:10], 'first_back': back, 'told': back}
+            if tell and w['level'] != 'reserve' and u.id in state['known']:
                 what = 'outage listed' if w['level'] == 'out' else f"limit of {w['low']:.0f} MW listed"
-                record(state, iso(now), w['unit'], f'{what}, {say(start)} ' + (f'to {say(back)}' if back else 'with no end date'))
+                record(state, iso(now), u, f'{what}, {say(start)} ' + (f'to {say(back)}' if back else 'with no end date'))
         else:
-            used.add(i); s = dict(old[i])
-            if w['start'] > now: s['from'] = start  # a spell under way keeps the start it was first seen with
-            if (s['told'] or '9999')[:10] != far[:10] and near and big and w['level'] in ('out', 'limited', 'reserve'):
-                record(state, iso(now), w['unit'], f"return date moved from {say(s['told'])} to {say(back)}"); s['told'] = back
-            elif not near: s['told'] = back
-        s.update(back=back, full=w['full'] and iso(w['full']), low=round(w['low']), kind=w['kind'])
-        state['spells'].append(s)
-    for i, s in enumerate(old):
-        if i not in used and s['level'] == 'out' and iso(now)[:10] < s['from'][:10] < iso(now + DAY * 60)[:10]:
-            record(state, iso(now), s['unit'], f"outage of {say(s['from'])} to {say(s['back'])} is no longer listed")
+            s['used'] = True; new = {k: v for k, v in s.items() if k != 'used'}
+            if w['start'] > now: new['from'] = start  # a spell under way keeps the start it was first seen with
+            if (s['told'] or '9999-12-31')[:10] != far[:10] and tell: record(state, iso(now), u, f"return date moved from {say(s['told'])} to {say(back)}"); new['told'] = back
+            elif not near: new['told'] = back
+        new.update(back=back, full=w['full'] and iso(w['full']), low=round(w['low']), kind=w['kind'])
+        state['spells'].append(new)
+    for mine in old.values():
+        for s in mine:
+            if 'used' not in s and s['level'] == 'out' and s['unit'] in book and loud(s['unit']) and iso(now)[:10] < s['from'][:10] < iso(now + DAY * 60)[:10]:
+                record(state, iso(now), book[s['unit']], f"outage of {say(s['from'])} to {say(s['back'])} is no longer listed")
 
 
-def status(u, me, mw, parts, spells, daily, now):
+def status(u, me, parts, spells, daily, now):
     """One word for the unit now, and when that is due to change."""
     here = parts[0] if parts and parts[0].start <= now + HALF else None
-    spell = lambda lv: next((s for s in spells if s['level'] == lv and s['from'][:10] <= str(now.date()) and moment(s['from']).replace(tzinfo=AEST) <= now + HALF), None)
+    current = lambda lv: next((s for s in spells if s['level'] == lv and moment(s['from']).replace(tzinfo=AEST) <= now + HALF), None)
+    took = lambda s, *keys: {k: s.get(k) for k in keys}
+    if me.get('mw') is not None and u.fuel == 'Battery' and me['mw'] <= -on_at(u.cap): return {'status': 'charging'}
     if me.get('on'):
-        s = spell('limited')
-        return {'status': 'limited', 'back': s['back'], 'low': s['low'], 'kind': s['kind'], 'first_back': s['first_back'], 'from': s['from']} if s else {'status': 'running'}
-    if here and level(here, u, daily) == 'out':
-        s = spell('out') or {}
-        return {'status': 'out', 'back': s.get('back'), 'full': s.get('full'), 'kind': s.get('kind'), 'first_back': s.get('first_back')}
-    offers = lambda p: (p.offered or 0) if p.exact else p.available
-    offered = next((p for p in parts if offers(p) >= ON), None)
-    waiting = offered and offered.start > now + HALF
-    out = {'status': 'standby' if u.fuel != 'Coal' else 'reserve' if waiting or not offered else 'off', 'recall': here.recall if here and here.recall and here.recall < 2400 else None}
-    if waiting:
+        s = current('limited')
+        return {'status': 'limited', **took(s, 'back', 'low', 'kind', 'first_back', 'from')} if s else {'status': 'running'}
+    if not here: return {'status': 'idle'}
+    now_is = level(here, u, daily)
+    if now_is == 'out': return {'status': 'out', **took(current('out') or {}, 'back', 'full', 'kind', 'first_back', 'from')}
+    if now_is == 'mothballed': return {'status': 'mothballed', **took(current('mothballed') or {}, 'back')}
+    offers = lambda p: p.offered if p.exact else p.available >= on_at(u.cap)
+    offered = next((p for p in parts if offers(p)), None); waiting = offered and offered.start > now + HALF
+    out = {'status': 'idle' if u.fuel == 'Battery' else 'standby' if u.fuel != 'Coal' and now_is != 'reserve' else 'reserve' if waiting or not offered else 'off',
+           'recall': here.recall if here.recall and here.recall < 2400 else None}
+    if waiting and u.fuel != 'Battery':
         out['back'] = written(offered.start, offered.exact)
-        full = u.fuel == 'Coal' and next((p for p in parts if p.start > offered.start and usual(daily, p.start, u.cap) - offers(p) < CUT), None)
+        full = u.fuel == 'Coal' and next((p for p in parts if p.start > offered.start and usual(daily, p.start, u.cap) - p.available < cut_at(u.cap)), None)
         if full and full.start - offered.start < DAY * 3: out['full'] = written(full.start, full.exact)
     return out
 
@@ -296,52 +373,75 @@ def status(u, me, mw, parts, spells, daily, now):
 def main(out, history=None):
     out, now, problems = pathlib.Path(out), dt.datetime.now(AEST), []
     load = lambda p: json.loads(p.read_text()) if p.exists() else None
+    save = lambda name, what: (out / name).write_text(json.dumps(what, ensure_ascii=False, separators=(',', ':')))
     state = load(out / 'state.json')
-    first_run = state is None
-    if first_run: state = load(pathlib.Path(__file__).with_name('seed.json')) or {}
-    for key, empty in (('samples', {}), ('units', {}), ('log', []), ('spells', []), ('read_to', '')): state.setdefault(key, empty)
-    state.update(new=[], first_run=first_run)
+    if state is None: state = load(pathlib.Path(__file__).with_name('seed.json')) or {}
+    if state.get('version') != 2:  # the first version kept these in another form
+        for key in ('samples', 'pd', 'st', 'mt', 'week', 'mt_checked'): state.pop(key, None)
+        state['known'] = sorted(state.get('units', {})); state['version'] = 2
+    for key, empty in (('units', {}), ('log', []), ('spells', []), ('pending', []), ('known', []), ('read_to', '')): state.setdefault(key, empty)
+    state['new'], state['known'] = [], set(state['known'])
+    traces, register = load(out / 'traces.json') or {'at': [], 'mw': {}}, load(out / 'units.json') or {}
 
-    try: read_output(state, now)
+    # AEMO's register comes out monthly, about a week into the next month.
+    month = (now.replace(day=1) - DAY).replace(day=1)
+    if register.get('month') != f'{month:%Y-%m}' and register.get('tried') != str(now.date()):
+        for m in (month, (month - DAY).replace(day=1)):
+            if register.get('month') == f'{m:%Y-%m}': register['tried'] = str(now.date()); break
+            try: register = {'month': f'{m:%Y-%m}', 'tried': str(now.date()), **read_register(m)}; break
+            except Exception as e: print(f'No register for {m:%Y-%m}: {e}')
+    if not register.get('units'): sys.exit('AEMO’s register could not be read, and none is saved from before.')
+    units = {u['id']: u for u in register['units'] if u.get('class') != 'New'}
+    book = {i: Unit(i, f"{u['station']} {u['no']}".strip(), u['fuel'], u['cap']) for i, u in units.items()}
+
+    try: read_output(state, traces, book, now)
     except Exception as e: problems.append(f'Dispatch_SCADA: {e}')
-    read_outlook(state, now, problems)
+    read_outlook(state, book, now, problems)
     for p in problems: print('::warning::' + p)
-    if not state['samples'] or not state.get('mt'): sys.exit('AEMO could not be read, and nothing is saved from before.')
+    if not state['read_to'] or not state.get('mt'): sys.exit('AEMO could not be read, and nothing is saved from before.')
 
-    runs = sorted(state['samples']); last = runs[-1]
-    fresh = [r for r in runs if stamp_time(last) - stamp_time(r) <= HALF]
-    shown = [r for r in runs if r[-2:] in ('00', '20', '40')]
+    fresh = f'{stamp_time(state["read_to"]) - HALF:%Y%m%d%H%M}'
+    live = {i: me for i, me in state['units'].items() if me.get('at', '') >= f'{now - DAY * 7:%Y%m%d%H%M}'}
     plan, found = {}, []
-    for u in UNITS:
-        daily = day_list(u.id, state); parts = timeline(u.id, state, now, daily)
-        plan[u.id] = (daily, parts); found += windows(u, parts, daily, now)
-    follow(state, found, now)
+    for i in live.keys() & book.keys():
+        daily = day_list(i, state)
+        top = max([d[2] for d in daily if d[2]], default=0)
+        if top: units[i]['cap'] = round(top); book[i] = book[i]._replace(cap=top)
+        parts = timeline(i, state, now, daily); plan[i] = (daily, parts); found += windows(book[i], parts, daily, now)
+    follow(state, found, book, now)
+    mine = collections.defaultdict(list)
+    for s in state['spells']: mine[s['unit']].append(s)
 
-    units = []
-    for i, u in enumerate(UNITS):
-        daily, parts = plan[u.id]; me = state['units'].get(u.id, {})
-        mw = next((state['samples'][r][i] for r in reversed(fresh) if state['samples'][r][i] is not None), None)
-        cap = max([u.cap] + [d[2] for d in daily if d[2]])
-        units.append({'id': u.id, 'name': NAME[u.id], 'station': u.station, 'no': u.no, 'state': u.state, 'fuel': u.fuel, 'cap': round(cap), 'mw': None if mw is None else round(mw),
-                      'since': me.get('since'), 'since_day': me.get('since_day', False), **status(u, me, mw, parts, [s for s in state['spells'] if s['unit'] == u.id], daily, now),
-                      'trace': [None if state['samples'][r][i] is None else round(state['samples'][r][i]) for r in shown]})
-    latest = {'checked': iso(now), 'output_at': iso(stamp_time(last)), 'outlook_at': iso(stamp_time((state.get('pd') or state['mt'])['run'])), 'days_at': iso(stamp_time(state['mt']['run'])),
-              'trace_from': iso(stamp_time(shown[0])) if shown else None, 'units': units,
-              'spells': sorted(({**s, 'name': NAME[s['unit']]} for s in state['spells']), key=lambda s: (s['from'], s['unit'])), 'log': state['log'][:60]}
-    state['log'] = state['log'][:60]
-    if history and state['new']:
-        path = pathlib.Path(history); fresh_file = not path.exists()
+    rows = {}
+    for i in plan:
+        me = state['units'][i]; mw = me['mw'] if me['at'] >= fresh else None
+        row = {'mw': None if mw is None else round(mw) if abs(mw) >= 10 else round(mw, 1), 'since': me.get('since'), 'since_day': me.get('since_day'),
+               **status(book[i], {**me, 'mw': mw}, plan[i][1], mine[i], plan[i][0], now)}
+        rows[i] = {k: v for k, v in row.items() if v not in (None, False, '')}
+    # Units that started after the last register came out: shown by their AEMO ID until the next one.
+    extra = [{'id': i, 'site': i, 'station': i, 'no': '', 'state': '', 'fuel': 'Other', 'source': 'Not in AEMO’s register yet', 'owner': '', 'cap': round(max(abs(v or 0) for v in traces['mw'].get(i, [0]))) or 1, 'mwh': None, 'class': 'New'}
+             for i in live.keys() - book.keys() - set(register['others'])]
+    for u in extra: me = state['units'][u['id']]; rows[u['id']] = {'mw': round(me['mw'], 1), 'status': 'running' if me['mw'] >= on_at(u['cap']) else 'idle'}
+
+    state['known'] = sorted(state['known'] | set(plan)); state['log'] = state['log'][:600]
+    out.mkdir(parents=True, exist_ok=True)
+    save('units.json', {**register, 'units': list(units.values()) + sorted(extra, key=lambda u: u['id'])})
+    save('now.json', {'checked': iso(now), 'output_at': iso(stamp_time(state['read_to'])), 'outlook_at': iso(stamp_time((state.get('pd') or state['mt'])['run'])),
+                      'days_at': iso(stamp_time(state['mt']['run'])), 'units': dict(sorted(rows.items())), 'log': state['log'][:400]})
+    save('outages.json', {'spells': sorted(({k: v for k, v in s.items() if v is not None and k not in ('told', 'first_seen')} for s in state['spells']), key=lambda s: (s['from'], s['unit']))})
+    save('traces.json', traces)
+    if history and state['pending'] and state.get('history_day') != str(now.date()):
+        path = pathlib.Path(history); first = not path.exists()
         with path.open('a', newline='') as f:
             w = csv.writer(f)
-            if fresh_file: w.writerow(['time_aest', 'unit', 'name', 'event'])
-            w.writerows([e['at'], e['unit'], e['name'], e['text']] for e in reversed(state['new']))
-    changes = [f"{e['name']} {e['text']}" for e in state['new']]
-    del state['new'], state['first_run']
-    out.mkdir(parents=True, exist_ok=True)
-    (out / 'latest.json').write_text(json.dumps(latest, ensure_ascii=False, separators=(',', ':')))
-    (out / 'state.json').write_text(json.dumps(state, ensure_ascii=False, separators=(',', ':')))
-    print(f"Output at {last}, outlook at {(state.get('pd') or {}).get('run')}, days at {state['mt']['run']}. Changes: {'; '.join(changes) or 'none'}")
-    if now - stamp_time(last) > HOUR * 6: sys.exit('AEMO output has not updated for more than six hours.')
+            if first: w.writerow(['time_aest', 'unit', 'name', 'event'])
+            w.writerows([e['at'], e['unit'], e['name'], e['text']] for e in state['pending'])
+        state['pending'] = []; state['history_day'] = str(now.date())
+    changes = [f"{e['name']} {e['text']}" for e in state.pop('new')]
+    save('state.json', state)
+    print(f"{len(rows)} units, {len(state['spells'])} spells. Output at {state['read_to']}, outlook at {(state.get('pd') or {}).get('run')}, days at {state['mt']['run']}. "
+          f"Changes: {'; '.join(changes[:40]) or 'none'}")
+    if now - stamp_time(state['read_to']) > HOUR * 6: sys.exit('AEMO output has not updated for more than six hours.')
 
 
 if __name__ == '__main__':
