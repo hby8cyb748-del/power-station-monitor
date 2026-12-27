@@ -44,20 +44,30 @@ def back(run, r):
 current = R.listing('Dispatch_SCADA'); newest_archive = list(files)[0]
 later = [r for r in current if r[:8] > newest_archive or r == f'{dt.datetime.strptime(newest_archive, "%Y%m%d") + dt.timedelta(1):%Y%m%d}0000']
 say(len(later), 'recent files', later[0], later[-1])
-with cf.ThreadPoolExecutor(8) as pool: recent = [p for p in pool.map(lambda r: parse(R.get(current[r])), later) if p]
+with cf.ThreadPoolExecutor(4) as pool: recent = [p for p in pool.map(lambda r: parse(R.get(current[r])), later) if p]
 for run, r in sorted(recent, key=lambda p: p[0], reverse=True): back(run, r)
 say('recent done', round(time.time() - t0), 's; found', len(since))
 days = list(files)
-with cf.ThreadPoolExecutor(4) as pool:
-    for k in range(0, len(days), 4):
-        for d, got in zip(days[k:k + 4], pool.map(lambda d: one_day(files[d]), days[k:k + 4])):
-            for run, r in sorted(got, key=lambda p: p[0], reverse=True): back(run, r)
-        if k % 28 == 0: say(days[k], round(time.time() - t0), 's; found', len(since), 'of', len(live))
-        done = {i for i in live if i in since}
-        if k >= 92 and not any(i in firm for i in live - done): break
-        if k >= 92: live -= {i for i in live if i in since}
-        if time.time() - t0 > 1000: say('stopped early at', days[k]); break
-result['since'] = {i: [a, on] for i, (a, on) in since.items()}; result['oldest'] = days[min(k + 3, len(days) - 1)]
+def fetch(d):
+    for wait in (20, 60, None):
+        try: return one_day(files[d])
+        except Exception as e:
+            say(d, 'failed:', e)
+            if wait is None or '403' not in str(e): return []
+            time.sleep(wait)
+missed = 0
+for k, d in enumerate(days):
+    got = fetch(d); missed = 0 if got else missed + 1
+    if missed >= 3: say('gave up at', d); break
+    for run, r in sorted(got, key=lambda p: p[0], reverse=True): back(run, r)
+    if k % 15 == 0: say(d, round(time.time() - t0), 's; found', len(since), 'of', len(live))
+    done = {i for i in live if i in since}
+    if k >= 92 and not any(i in firm for i in live - done): break
+    if k >= 92: live -= done
+    if time.time() - t0 > 1080: say('stopped early at', d); break
+    time.sleep(.8)
+k = min(k, len(days) - 1)
+result['since'] = {i: [a, on] for i, (a, on) in since.items()}; result['oldest'] = days[k]
 result['never'] = sorted(i for i in units if i in state['units'] and i not in since)
 result['events'] = sorted(events, key=lambda e: e[1], reverse=True)
 save(); say('events', len(events), 'no change found for', len(result['never']), result['never'][:60])
@@ -77,5 +87,5 @@ def read(w):
     keep = {}
     for i, rows in R.days(mt[w[1]], some).items(): keep[i] = [r[:4] for r in rows]
     return keep
-with cf.ThreadPoolExecutor(3) as pool: result['weeks'] = [[str(w[0].date()), w[1], got] for w, got in zip(weeks, pool.map(read, weeks))]
+with cf.ThreadPoolExecutor(1) as pool: result['weeks'] = [[str(w[0].date()), w[1], got] for w, got in zip(weeks, pool.map(read, weeks))]
 result['spells'] = seen; save(); say('done', round(time.time() - t0), 's', len(json.dumps(result['weeks'])))
