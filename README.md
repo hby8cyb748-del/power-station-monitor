@@ -8,7 +8,7 @@ A live web page showing every generator and battery that AEMO meters in NSW, Que
 
 Open **All generators** and tap a star. A station's star takes in all its units. Open a station to choose single units. Favourites are saved in the browser, so each device has its own. **Copy link for another device** on the dashboard makes a link that carries them across.
 
-Until someone chooses, the dashboard shows Bayswater, Eraring, Vales Point, Mt Piper, Callide, Kogan Creek, Millmerran, Swanbank E and Wivenhoe.
+Until someone chooses, the dashboard shows Bayswater, Eraring, Vales Point, Mt Piper, Callide, Kogan Creek, Millmerran, Swanbank E and Wivenhoe. A note above them points to the full list until it has been opened once.
 
 ## How it stays current
 
@@ -49,7 +49,7 @@ Once a day, the day's starts, stops and moved return dates are added to `history
 
 ## Change it
 
-- **Page:** everything is in `index.html`. The favourites to start with are in `FIRST`, near the top of its script.
+- **Page:** everything is in `index.html`. A page that is already open loads the new version when you come back to it. The favourites to start with are in `FIRST`, near the top of its script.
 - **Names:** new generators appear by themselves. To fix a name that AEMO's register has wrong, add it to `STATION_NAMES` in `scripts/refresh.py` and raise `READER` by one.
 - **Tests:** `python3 -m unittest discover tests`
 - **Trying things out:** changes pushed to a branch called `next` are tested and run once, and saved to `data-next` instead of `data`.

@@ -43,6 +43,7 @@ h1 + .note { margin-top: 8px; }
 button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 .plain { margin: 12px 10px 0 0; padding: 9px 16px; background: none; border: 1.5px solid currentColor; border-radius: 4px; }
+.solid { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 .link { padding: 8px 0; margin-right: 14px; background: none; border: 0; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 
 /* One choice out of a few. */
@@ -50,6 +51,8 @@ button { cursor: pointer; }
 .pick > * { flex: 1 1 auto; padding: 7px 14px; border: 0; background: none; font-size: 14px; line-height: 1.5; text-align: center; text-decoration: none; white-space: nowrap; }
 .pick > [aria-pressed="true"], .pick > [aria-current] { background: var(--ink); color: var(--panel); }
 .pick > :focus-visible { outline-offset: -5px; outline-color: currentColor; }
+nav.pick > * { padding: 10px 16px; font-size: 16px; } nav.pick span { margin-left: 3px; opacity: .75; }
+@media (max-width: 599px) { nav.pick { display: flex; } nav.pick > * { padding-inline: 6px; } }
 
 /* The board: one column per unit, as tall as the unit is big, filled to what it is making now. */
 .board { display: flex; flex-wrap: wrap; gap: 28px 40px; margin-top: 24px; }
@@ -181,7 +184,7 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
 </head>
 <body>
 <main>
-  <nav class="pick" aria-label="Views"><a href="#dashboard">Dashboard</a><a href="#all">All generators</a></nav>
+  <nav class="pick" aria-label="Views"><a href="#dashboard">Dashboard <span id="n-mine"></span></a><a href="#all">All generators <span id="n-all"></span></a></nav>
   <h1 id="lead">Reading the latest figures</h1>
   <p class="note" id="read"></p>
   <p class="late" id="late" hidden></p>
@@ -189,6 +192,7 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
   <div class="offer" id="offer" hidden><p id="offer-say"></p><button class="plain" id="offer-yes">Use the link’s</button><button class="plain" id="offer-no">Keep mine</button></div>
 
   <div id="view-dashboard" hidden>
+    <div class="offer" id="start" hidden><p>These are only the nine stations you started with. To add others, open the full list and star them.</p><button class="plain solid" id="see">See all generators</button></div>
     <p id="own"><button class="link" id="change">Change favourites</button><button class="link" id="copy">Copy link for another device</button></p>
     <div class="offer" id="link" hidden><label>Copy this link: <input id="link-text" readonly></label></div>
     <div id="full">
@@ -419,7 +423,7 @@ function ahead() {
   }), 'No outages are listed.');
 }
 function dashboard() {
-  const us = mine(), some = us.length > 0; $('own').hidden = $('full').hidden = !some; $('empty').hidden = some;
+  const us = mine(), some = us.length > 0, fresh = !stored(); $('full').hidden = !some; $('empty').hidden = some; $('own').hidden = !some || fresh; $('start').hidden = !some || !fresh;
   if (some) { board(us); unit(); lists(us); ahead(); }
 }
 
@@ -465,15 +469,16 @@ function find() {
   $('stations').replaceChildren(...found.map((s) => { let li = rows.get(s.id); if (!li) { li = el('li'); li.dataset.site = s.id; rows.set(s.id, li); paint(li); } return li; }), ...(found.length ? [] : [el('li', 'none', el('p', '', 'Nothing matches.'), button('plain', 'clear', 'Clear the filters'))]));
 }
 function controls() { $('q').value = sift.q; $('show').value = sift.show; $('sort').value = sift.sort; for (const b of $('states').children) b.setAttribute('aria-pressed', String(b.dataset.state === sift.state)); }
-const starred = () => { const n = new Set(mine().map((u) => u.site)).size; $('starred').textContent = `${n ? `${n === 1 ? 'One station is' : `${n} stations are`} on your dashboard.` : 'Your dashboard is empty.'} Star the ones you want there.`; };
+const starred = () => { $('n-mine').textContent = mine().length; const n = new Set(mine().map((u) => u.site)).size; $('starred').textContent = `${n ? `${n === 1 ? 'One station is' : `${n} stations are`} on your dashboard.` : 'Your dashboard is empty.'} Star the ones you want there.`; };
 
 // ---- Put it together ----
 const view = () => (location.hash === '#all' ? 'all' : 'dashboard'), seen = {};
 let last = null;
 function words() {
   const all = view() === 'all', us = all ? units : mine(), on = us.filter(making), read = new Date(live.output_at), mins = Math.round((Date.now() - read) / 6e4), time = `${clock(read)}${mins > 20 * 60 ? ` on ${day(live.output_at)}` : ''}`;
-  $('lead').textContent = !us.length ? 'Nothing on your dashboard yet' : us.length === 1 ? `${us[0].name} is ${on.length ? '' : 'not '}generating` : `${on.length} of ${all ? '' : 'your '}${us.length} units ${on.length === 1 ? 'is' : 'are'} generating`;
+  $('lead').textContent = !us.length ? 'Nothing on your dashboard yet' : us.length === 1 ? `${us[0].name} is ${on.length ? '' : 'not '}generating` : `${on.length} of ${all ? `${us.length} units` : `your ${us.length} favourites`} ${on.length === 1 ? 'is' : 'are'} generating`;
   $('read').textContent = us.length ? `${whole(total(us))} MW ${us.length > 1 ? 'between them ' : ''}at ${time}.` : 'Choose the stations you want to follow and they’ll show here.';
+  $('n-mine').textContent = mine().length; $('n-all').textContent = units.length; $('see').textContent = `See all ${units.length} units`;
   const old = mins >= 120 ? plural(Math.round(mins / 60), 'hour') : plural(mins, 'minute');
   $('late').hidden = mins < 45; $('late').textContent = `These figures are ${old} old, so units may have changed since. GitHub or AEMO is running late.`;
   $('offer').hidden = !sent; if (sent) $('offer-say').textContent = `That link has ${plural(sent.length, 'favourite unit')}. You already have your own list in this browser.`;
@@ -481,7 +486,7 @@ function words() {
 function draw() {
   const v = view(), k = document.activeElement?.dataset?.k; for (const a of document.querySelectorAll('nav a')) a.hash === `#${v}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   if (!live) return; words(); $('again').hidden = true; $('view-dashboard').hidden = v === 'all'; $('view-all').hidden = v !== 'all';
-  if (v === 'all') { starred(); find(); } else dashboard();
+  if (v === 'all') { if (!stored()) keep(favs); starred(); find(); } else dashboard();
   if (k && document.activeElement?.dataset?.k !== k) document.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
 }
 function join() {
@@ -520,7 +525,7 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.months) { months = +b.dataset.months; for (const n of $('months').children) n.setAttribute('aria-pressed', String(n === b)); ahead(); }
   else if (b.dataset.fuel) { sift.fuel = sift.fuel === b.dataset.fuel ? '' : b.dataset.fuel; find(); }
   else if (b.dataset.state != null) { sift.state = b.dataset.state; controls(); find(); }
-  else if (b.dataset.k === 'clear' || b.id === 'change' || b.id === 'choose') { Object.assign(sift, { q: '', fuel: '', state: '', show: '' }); controls(); if (view() === 'all') find(); else { seen.all = 0; location.hash = '#all'; } }
+  else if (b.dataset.k === 'clear' || b.id === 'change' || b.id === 'choose' || b.id === 'see') { Object.assign(sift, { q: '', fuel: '', state: '', show: '' }); controls(); if (view() === 'all') find(); else { seen.all = 0; location.hash = '#all'; } }
   else if (b.id === 'first') { keep(FIRST); draw(); }
   else if (b.id === 'offer-yes' || b.id === 'offer-no') { if (b.id === 'offer-yes') keep(sent); sent = null; document.querySelectorAll('.star').forEach(press); draw(); }
   else if (b.id === 'copy') {
@@ -533,9 +538,16 @@ $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur
 for (const id of ['show', 'sort']) $(id).addEventListener('change', (e) => { sift[id] = e.target.value; find(); });
 addEventListener('hashchange', () => { shared(); if (last !== view()) { seen[last] = scrollY; last = view(); draw(); scrollTo(0, seen[last] || 0); } else draw(); });
 addEventListener('storage', (e) => { if (e.key === STORE) { favs = new Set(stored() || FIRST); document.querySelectorAll('.star').forEach(press); draw(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+async function renew() { // if this page has been replaced since it was loaded, load the new one, trying each version once
+  try {
+    const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }), made = Date.parse(r.headers.get('last-modified'));
+    if (!r.ok || !(made - Date.parse(document.lastModified) > 1500) || sessionStorage.getItem('renewed') === String(made)) return;
+    sessionStorage.setItem('renewed', String(made)); location.reload();
+  } catch { /* offline, or storage is blocked, so carry on with this one */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); renew(); } });
 setInterval(() => { if (!document.hidden) load(); }, 6e4);
-shared(); last = view(); controls(); draw(); load();
+shared(); last = view(); controls(); draw(); load(); renew();
 </script>
 </body>
 </html>
