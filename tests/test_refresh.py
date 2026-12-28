@@ -144,6 +144,49 @@ class Refresh(unittest.TestCase):
         self.assertTrue(all(len(line) == len(self.traces['at']) for line in self.traces['mw'].values())); self.assertGreaterEqual(self.traces['at'][0], '202611041100')
         self.assertEqual((self.traces['mw']['BW03'][0], self.traces['mw']['BW03'][-1]), (680, 100))
 
+    def test_no_day_goes_missing_when_the_short_term_file_moves_on_first(self):
+        back = T('2026-11-09 04:00'); plan = {'BW03': lambda t: (0, 0, 0) if t < back else None}; cell = lambda u, t: plan.get(u, lambda t: None)(t) or (FULL[u], FULL[u], 24000)
+        def site(now, pd_end, runs):
+            s = self.site(now, {'BW03': lambda t: 0}, plan)
+            for kind in ('PDPASA', 'STPASA'): del s.files[f'{R.ROOT}{kind}_DUIDAvailability/']
+            s.hours('PDPASA', now.replace(minute=0), now.replace(minute=0) - R.HALF, T(pd_end), cell)
+            for run, start in runs: s.hours('STPASA', T(run), T(start), T(start) + R.DAY * 6, cell)
+            return s
+        noon, one = ('2026-11-04 12:00', '2026-11-05 04:00'), ('2026-11-04 13:00', '2026-11-06 04:00')
+        for start in ('2026-11-04 12:40', '2026-11-04 13:12'):  # carrying on, and starting out, during the mismatch
+            self.setUp()
+            for now, pd_end, runs in (('2026-11-04 12:40', '2026-11-05 04:00', [noon]), ('2026-11-04 13:12', '2026-11-05 04:00', [noon, one]), ('2026-11-04 13:33', '2026-11-06 04:00', [noon, one])):
+                if now < start: continue
+                u = self.run_at(T(now), site(T(now), pd_end, runs))['BW03']; self.assertEqual((u['status'], u['back']), ('out', '2026-11-09T04:00+10:00')); self.assertEqual(self.now['log'], []); self.assertEqual(len(self.spells), 1)
+
+    def test_end_of_the_week_ahead_file_is_not_a_return_date(self):
+        gone, off = lambda t: (0, 0, 0), {'BW03': lambda t: 0}
+        now = T('2026-11-04 12:00'); self.run_at(now, self.site(now))
+        now = T('2026-11-05 12:00'); u = self.run_at(now, self.site(now, off, {'BW03': gone}))['BW03']  # the daily file is from before the trip
+        self.assertEqual((u['status'], u['back'], u['least'], u.get('first_back')), ('out', '2026-11-13', True, None)); self.assertEqual(self.now['log'][0]['text'] , 'outage listed, 5 Nov to 13 Nov or later')
+        now = T('2026-11-06 12:00'); u = self.run_at(now, self.site(now, off, {'BW03': gone}))['BW03']
+        self.assertEqual((u['back'], u['least']), ('2026-11-14', True)); self.assertEqual(len([e for e in self.now['log'] if 'date' in e['text']]), 0)
+        now = T('2026-11-07 12:00'); u = self.run_at(now, self.site(now, off, {'BW03': gone}, {'BW03': lambda d: (0, 'OUTAGEUNPLANFORCED', '') if '2026-11-05' <= d < '2026-11-20' else None}))['BW03']
+        self.assertEqual((u['back'], u.get('least'), u['first_back']), ('2026-11-20', None, '2026-11-20')); self.assertEqual(self.now['log'][0]['text'], 'return date set for 20 Nov')
+        now = T('2026-11-08 12:00'); u = self.run_at(now, self.site(now, off, {'BW03': gone}, {'BW03': lambda d: (0, 'OUTAGEUNPLANFORCED', '') if '2026-11-05' <= d < '2026-11-25' else None}))['BW03']
+        self.assertEqual((u['back'], u['first_back']), ('2026-11-25', '2026-11-20')); self.assertEqual(self.now['log'][0]['text'], 'return date moved from 20 Nov to 25 Nov')
+
+    def test_a_real_return_date_can_fall_where_the_week_ahead_file_stops(self):
+        now = T('2026-11-04 12:00'); u = self.run_at(now, self.site(now, {'BW03': lambda t: 0}, {'BW03': lambda t: (0, 0, 0)}, {'BW03': lambda d: (0, 'OUTAGEUNPLANFORCED', '') if d < '2026-11-12' else None}))['BW03']
+        self.assertEqual((u['back'], u.get('least'), u['first_back']), ('2026-11-12', None, '2026-11-12'))
+
+    def test_units_not_offered_all_week(self):
+        now = T('2026-11-04 12:00'); off = lambda t: 0
+        u = self.run_at(now, self.site(now, {'ER01': off, 'SWAN_E': off}, {'ER01': lambda t: (0, 720, 24), 'SWAN_E': lambda t: (0, 385, 24)}))
+        self.assertEqual([(u[i]['status'], u[i]['back'], u[i]['least']) for i in ('ER01', 'SWAN_E')], [('reserve', '2026-11-12', True), ('standby', '2026-11-12', True)])
+        self.setUp(); u = self.run_at(now, self.site(now, {'ER01': off}, {'ER01': lambda t: (0, 720, 24)}, {'ER01': lambda d: (0, 'INACTIVERESERVE', 5) if d < '2026-11-12' else None}))  # here the daily file does say
+        self.assertEqual((u['ER01']['status'], u['ER01']['back'], u['ER01'].get('least')), ('reserve', '2026-11-12', None))
+
+    def test_limit_carries_on_when_the_files_differ_a_little(self):
+        now = T('2026-11-04 12:00'); days = {'TORRB2': lambda d: (170, 'DERATINGPLANBASIC', '') if d < '2026-12-01' else None}
+        u = self.run_at(now, self.site(now, {'TORRB2': lambda t: 150}, {'TORRB2': lambda t: (165, 165, 0)}, days))['TORRB2']
+        self.assertEqual((u['status'], u['back'], u.get('least'), u['low']), ('limited', '2026-12-01', None, 165))
+
     def test_register_is_read_again_when_the_reader_changes(self):
         now = T('2026-11-04 12:00'); self.run_at(now, self.site(now)); real = R.STATION_NAMES
         try:

@@ -243,7 +243,7 @@ i.charging::after, .charging i::after { background: repeating-linear-gradient(13
   <section class="about">
     <h2>About these figures</h2>
     <p>Output comes from AEMO’s five-minute readings of every generator and battery it meters in NSW, Queensland, Victoria, South Australia and Tasmania. ACT generators are counted under NSW. Rooftop solar isn’t metered this way, and WA and the NT have separate grids.</p>
-    <p>Return dates come from what each operator tells AEMO will be available: every half hour for the coming week, then every day for three years. They are the operators’ own estimates, and they move. Wind and solar farms don’t report this, so they only show output.</p>
+    <p>Return dates come from what each operator tells AEMO will be available: every half hour for the coming week, then every day for three years. They are the operators’ own estimates, and they move. “Or later” means the unit is listed as off for the whole week, with no return date yet. Wind and solar farms don’t report this, so they only show output.</p>
     <p>Limited means well below normal for the time of year: by 50 MW or more for a large unit, or a fifth of its size for a small one. Off by choice means the operator isn’t running the unit for now but can call it back. Gas, hydro and diesel stations start and stop with demand, so many are often idle.</p>
     <p>Off here only means nothing is being metered. It says nothing about isolation, so check with the station before relying on it.</p>
     <p>Companies, sizes and fuels come from AEMO’s register, which comes out monthly. The company is the one AEMO deals with, which isn’t always the owner. A brand new generator shows under its AEMO ID until the next register.</p>
@@ -286,7 +286,8 @@ const away = (s) => {
   if (exact(s) && gap < 36 * HOUR) return gap < HOUR ? 'within the hour' : `in ${plural(Math.round(gap / HOUR), 'hour')}`;
   return days === 0 ? 'today' : `in ${plural(days, 'day')}`;
 };
-const span = (a, b) => {
+const span = (a, b, least) => {
+  if (least) return `${span(a, b)} or later`;
   if (at(a) <= Date.now()) return b ? `Now – ${day(b)}` : 'Now, no end date';
   if (!b) return `From ${when(a)}`;
   if (exact(a) && exact(b) && day(a) === day(b)) return `${when(a)} – ${clock(at(b))}`;
@@ -296,11 +297,12 @@ const span = (a, b) => {
 // ---- Words ----
 const whole = (v) => Math.round(v).toLocaleString('en-AU');
 const cap = (u) => (u.cap >= 10 ? whole(u.cap) : String(u.cap));
-const making = (u) => u.status === 'running' || u.status === 'limited';
+const making = (u) => (u.status === 'running' || u.status === 'limited') && u.turn !== 'stopped';
 const total = (us) => us.reduce((t, u) => t + Math.max(0, u.mw || 0), 0);
 const now = (u) => (u.cap < 30 ? u.mw : Math.round(u.mw));                       // a big unit doesn't need decimals
 const kind = (u) => (FUELS.includes(u.fuel) ? u.fuel : 'Other');
 const size = (us) => us.reduce((t, u) => t + u.cap, 0);
+const tripped = (u) => u.turn === 'stopped' && u.fuel === 'Coal';
 const natural = (u) => u.fuel === 'Wind' || u.fuel === 'Solar';
 const lower = (s) => s[0].toLowerCase() + s.slice(1), upper = (s) => s[0].toUpperCase() + s.slice(1);
 const and = (words) => words.join(', ').replace(/, ([^,]*)$/, ' and $1');
@@ -316,12 +318,13 @@ const since = (u) => {
   const listed = u.status === 'limited' || (u.status === 'out' && (u.fuel !== 'Coal' || !u.since)), s = listed ? u.from : u.since; if (!s) return '';
   const d = at(s); return ` since ${listed && u.near ? `${u.near} ` : ''}${exact(s) && today(d) ? clock(d) : !exact(s) || Date.now() - d > 2 * DAY ? day(s) : when(s)}`;
 };
-const slipped = (u) => { const n = u.first_back && u.back ? Math.round((at(u.back) - at(u.first_back)) / DAY) : 0; return n >= 1 ? ` First due back ${day(u.first_back)}, now ${plural(n, 'day')} later.` : ''; };
+const slipped = (u) => { const n = u.first_back && u.back ? Math.round((at(u.back) - at(u.first_back)) / DAY) : 0; return n >= 1 ? ` First due back ${day(u.first_back)}, now ${u.least ? 'at least ' : ''}${plural(n, 'day')} later.` : ''; };
 const reason = (k) => (k ? ({ planned: 'Planned', 'planned, extended': 'Planned, since extended', forced: 'Forced', 'unplanned maintenance': 'Unplanned maintenance' })[k] + '.' : '');
 const recall = (h) => (h ? ` Can be back within ${h % 24 ? plural(h, 'hour') : plural(h / 24, 'day')} of being called.` : '');
 const full = (u) => (u.full ? ` Full output from ${when(u.full)}.` : '');
 const say = (u) => { // everything but the date it's due back
   if (u.mw == null) return 'AEMO has no reading for this unit right now.';
+  if (u.turn) return `Just ${u.turn}.`;
   if (u.status === 'running') return `${u.fuel === 'Battery' ? 'Discharging' : 'Running'}${since(u)}.`;
   if (u.status === 'charging') return 'Charging from the grid.';
   if (u.status === 'limited') return `Limited to ${whole(u.low)} of ${cap(u)} MW${since(u)}. ${reason(u.kind)}${slipped(u)}`;
@@ -332,8 +335,9 @@ const say = (u) => { // everything but the date it's due back
   if (u.status === 'idle') return natural(u) ? `Not generating${since(u)}.` : `Idle${since(u)}.`;
   return `Stopped${since(u)}, though AEMO still lists it as available.`;
 };
-const due = (u) => (u.back ? `${{ limited: 'Back to normal', standby: 'Next offered', mothballed: 'Listed as back' }[u.status] || 'Due back'} ${when(u.back)}.` : u.status === 'out' ? 'No return date is listed.' : '');
-const tell = (u) => `${say(u).trim()} ${due(u)}${full(u)}`.trim();
+const until = (u) => `${u.least ? 'at least ' : ''}${brief(u.back)}`;
+const due = (u) => (u.least ? `Not ${{ limited: 'back to normal', standby: 'offered' }[u.status] || 'due back'} before ${when(u.back)}.` : u.back ? `${{ limited: 'Back to normal', standby: 'Next offered', mothballed: 'Listed as back' }[u.status] || 'Due back'} ${when(u.back)}.` : u.status === 'out' ? 'No return date is listed.' : '');
+const tell = (u) => (u.turn ? say(u) : `${say(u).trim()} ${due(u)}${full(u)}`.trim());
 const plan = (s, u) => ({ out: `Out. ${reason(s.kind)}${full(s)}`, limited: `Limited to ${whole(s.low)} of ${cap(u)} MW. ${reason(s.kind)}`, reserve: 'Off by choice.', mothballed: 'Mothballed.', retired: 'Listed as retired.' })[s.level].trim();
 
 // ---- Favourites ----
@@ -379,7 +383,7 @@ function board(us) {
   const top = Math.max(...us.map((u) => u.cap));
   $('board').replaceChildren(...Object.keys(STATES).filter((s) => us.some((u) => u.state === s)).map((s) => el('div', 'side', el('p', '', STATES[s]), el('div', 'row',
     group(us.filter((u) => u.state === s), (u) => u.site).sort((a, b) => size(b) - size(a)).map((g) => el('div', 'station', el('div', 'bars', g.map((u) => {
-      const v = look(u), text = u.mw == null ? '?' : making(u) ? now(u) : v === 'charging' ? `−${-now(u)}` : v === 'still' ? 0 : 'Off', b = button(`bar ${v}`, u.id, String(text), el('i'), el('small', '', u.no.replace(/[a-z]+ ?/gi, (w) => (w.length > 3 ? w[0] : w)) || '\u00a0'));
+      const v = look(u), text = u.mw == null ? '?' : making(u) ? now(u) : v === 'charging' ? `−${-now(u)}` : v === 'still' || u.turn ? 0 : 'Off', b = button(`bar ${v}`, u.id, String(text), el('i'), el('small', '', u.no.replace(/[a-z]+ ?/gi, (w) => (w.length > 3 ? w[0] : w)) || '\u00a0'));
       b.dataset.id = u.id; b.style.setProperty('--size', u.cap / top); b.style.setProperty('--fill', part(u)); b.setAttribute('aria-label', `${u.name}, ${made(u)}. ${tell(u)}`); b.setAttribute('aria-pressed', String(u.id === chosen)); return b;
     })), el('p', '', tidy(g[0].station))))))));
   $('board').style.setProperty('--lines', us.some((u) => tidy(u.station).includes(' ')) ? 2 : 1);
@@ -398,17 +402,18 @@ const fill = (id, rows, empty) => $(id).replaceChildren(...(rows.length ? rows :
 const change = (e, name) => { const t = el('time', '', day(e.at) + (exact(e.at) ? `, ${clock(at(e.at))}` : '')); t.dateTime = e.at; return el('li', '', t, el('p', '', name, ` ${e.text}`)); };
 function lists(us) {
   const rank = { out: 0, off: 1, reserve: 2, limited: 3, mothballed: 4, standby: 5 }, ready = us.filter((u) => u.status === 'standby' && !u.back);
-  fill('now', us.filter((u) => u.status in rank && !ready.includes(u)).sort((a, b) => rank[a.status] - rank[b.status]).map((u) =>
-    item(u.name, u.back ? when(u.back) : 'No date yet', u.back ? away(u.back) : '', `${say(u)}${full(u)}${u.status === 'standby' ? 'The date is when it’s next offered.' : ''}`, tint(u), !tint(u))), 'Nothing is out or limited.');
+  fill('now', us.filter((u) => tripped(u) || (u.status in rank && !ready.includes(u) && !u.turn)).sort((a, b) => tripped(b) - tripped(a) || rank[a.status] - rank[b.status]).map((u) =>
+    item(u.name, !u.back || u.turn ? 'No date yet' : `${when(u.back)}${u.least ? ' or later' : ''}`, !u.back || u.turn || u.least ? '' : away(u.back),
+      u.turn ? `${say(u)} The next reading will confirm it.` : `${say(u)}${full(u)}${u.status !== 'standby' ? '' : u.least ? 'It isn’t on offer for the next week.' : 'The date is when it’s next offered.'}`, tint(u), !tint(u))), 'Nothing is out or limited.');
   if (ready.length) $('now').append(el('li', 'none', el('p', 'what', `On standby, waiting to be needed: ${names(ready)}.`)));
   fill('next', outages.spells.filter((s) => favs.has(s.unit) && byId.has(s.unit) && s.level !== 'retired' && at(s.from) > Date.now() && at(s.from) - Date.now() < 30 * DAY).map((s) =>
-    item(byId.get(s.unit).name, span(s.from, s.back), away(s.from), plan(s, byId.get(s.unit)), tint({ ...s, status: s.level }), s.level === 'reserve')), 'Nothing is listed to go off or be limited.');
+    item(byId.get(s.unit).name, span(s.from, s.back, s.least), away(s.from), plan(s, byId.get(s.unit)), tint({ ...s, status: s.level }), s.level === 'reserve')), 'Nothing is listed to go off or be limited.');
   fill('log', live.log.filter((e) => favs.has(e.unit)).slice(0, 12).map((e) => change(e, el('b', '', byId.get(e.unit)?.name || e.unit))), 'No changes seen yet.');
   $('every').replaceChildren(...us.map((u) => { const h = el('th', '', u.name); h.scope = 'row';
     return el('tr', '', h, el('td', 'n', u.mw == null ? 'No reading' : u.status === 'charging' ? `−${-now(u)} of ${cap(u)}` : `${Math.max(0, now(u))} of ${cap(u)}`), el('td', '', short(u))); }));
 }
 const WORD = { running: 'Running', limited: 'Limited', out: 'Out', reserve: 'Off by choice', standby: 'Idle', off: 'Stopped', idle: 'Idle', charging: 'Charging', mothballed: 'Mothballed' };
-const short = (u) => WORD[u.status] + (u.back ? ` until ${brief(u.back)}` : u.status === 'charging' ? '' : since(u));
+const short = (u) => (u.turn ? `Just ${u.turn}` : WORD[u.status] + (u.back ? ` until ${until(u)}` : u.status === 'charging' ? '' : since(u)));
 function ahead() {
   const from = new Date().setHours(0, 0, 0, 0), to = new Date(from); to.setMonth(to.getMonth() + months); const wide = to - from, x = (t) => Math.min(100, Math.max(0, ((t - from) / wide) * 100));
   const ticks = [], d = new Date(from); d.setDate(1);
@@ -419,7 +424,7 @@ function ahead() {
     const [s] = g, bar = el('i'), a = x(at(s.from)), b = s.back ? x(at(s.back)) : 100; bar.style.cssText = `left:${a}%;width:${b - a}%;--c:${tint({ ...s, status: s.level })}`;
     const y = months === 12 ? { year: undefined } : { year: 'numeric' }, end = s.back && day(s.back.slice(0, 10), y), one = s.back && s.from.slice(0, 4) === s.back.slice(0, 4),
       dates = at(s.from) <= Date.now() ? (end ? `Now – ${end}` : 'Now, no end date') : end ? `${day(s.from.slice(0, 10), one ? { year: undefined } : y)} – ${end}` : `From ${day(s.from.slice(0, 10), y)}`;
-    return el('li', '', el('div', '', el('h3', '', names(g.map((q) => q.u))), el('p', '', s.level === 'retired' ? `Listed as retired from ${day(s.from)}` : dates + (s.level === 'limited' ? `, limited to ${whole(s.low)} MW` : ''))), el('div', 'track', bar));
+    return el('li', '', el('div', '', el('h3', '', names(g.map((q) => q.u))), el('p', '', s.level === 'retired' ? `Listed as retired from ${day(s.from)}` : dates + (s.least ? ' or later' : '') + (s.level === 'limited' ? `, limited to ${whole(s.low)} MW` : ''))), el('div', 'track', bar));
   }), 'No outages are listed.');
 }
 function dashboard() {
@@ -439,8 +444,8 @@ function more(s) {
     const read = el('span'), [plot, ends] = [chart(u, read, !many)].flat();
     if (many) box.append(star([u.id], u.name)); box.append(el('div', `each${many ? '' : ' alone'}`, el('header', '', el('b', '', many ? label([u]) : 'Last 24 hours'), read), el('p', 'note', tell(u)), plot, (!many || u === s.units.at(-1)) && ends));
   }
-  const listed = group(outages.spells.filter((q) => ids.includes(q.unit)).map((q) => ({ ...q, u: byId.get(q.unit) })), (q) => [q.level, q.from, q.back, q.kind, q.low].join());
-  box.append(el('h4', '', 'Outages listed'), listed.length ? el('ul', 'dates', listed.map((g) => el('li', '', el('span', '', span(g[0].from, g[0].back)), el('span', '', many ? [el('b', '', label(g.map((q) => q.u))), ' ', lower(plan(g[0], g[0].u))] : plan(g[0], g[0].u)))))
+  const listed = group(outages.spells.filter((q) => ids.includes(q.unit)).map((q) => ({ ...q, u: byId.get(q.unit) })), (q) => [q.level, q.from, q.back, q.kind, q.low, q.least].join());
+  box.append(el('h4', '', 'Outages listed'), listed.length ? el('ul', 'dates', listed.map((g) => el('li', '', el('span', '', span(g[0].from, g[0].back, g[0].least)), el('span', '', many ? [el('b', '', label(g.map((q) => q.u))), ' ', lower(plan(g[0], g[0].u))] : plan(g[0], g[0].u)))))
     : el('p', 'note', s.units.every(natural) ? 'Wind and solar farms don’t report these to AEMO.' : 'None in the next three years.'));
   const log = live.log.filter((e) => ids.includes(e.unit)).slice(0, 6); if (log.length) box.append(el('h4', '', 'What has changed'), el('ul', 'dates', log.map((e) => change(e, many ? el('b', '', label([byId.get(e.unit)])) : 'It'))));
   const by = (key, say = (v) => v) => { const g = group(s.units, (u) => u[key]); return g.length > 1 ? g.map((us) => `${label(us)}: ${say(us[0][key])}`).join('. ') : say(g[0][0][key]); };
@@ -452,10 +457,10 @@ function more(s) {
   box.append(el('h4', '', 'Details'), el('dl', '', facts.filter((f) => f && f[1]).map(([a, b]) => [el('dt', '', a), el('dd', '', b)]))); return box;
 }
 function paint(li) {
-  const s = sites.get(li.dataset.site), open = opened.has(s.id), odd = group(s.units.filter((u) => ['out', 'limited', 'reserve', 'off', 'mothballed'].includes(u.status)), (u) => [u.status, u.back, u.kind, u.status === 'limited' && u.id].join());
+  const s = sites.get(li.dataset.site), open = opened.has(s.id), odd = group(s.units.filter((u) => tripped(u) || (!u.turn && ['out', 'limited', 'reserve', 'off', 'mothballed'].includes(u.status))), (u) => [u.status, u.turn, u.back, u.least, u.kind, u.status === 'limited' && u.id].join());
   const b = button('open', `open ${s.id}`, el('span', '', el('b', '', s.name), el('b', '', s.units.every((u) => u.mw == null) ? 'No reading' : `${s.net < 0 ? `−${whole(-s.net)}` : s.cap >= 30 || !s.net ? whole(s.net) : s.net} MW`),
     el('small', '', !s.state ? STATES[''] : [upper(and(s.fuels).toLowerCase()), SHORT[s.state], word(s.owners[0]) !== word(s.name) && s.owners[0]].filter(Boolean).join(', ')), el('small', '', s.state && `of ${s.cap >= 10 ? whole(s.cap) : s.cap}`),
-    odd.map((g) => { const m = el('span', `mark${tint(g[0]) ? '' : ' idle'}`), [u] = g; if (tint(u)) m.style.setProperty('--c', tint(u)); const text = `${{ out: 'out', limited: `limited to ${whole(u.low)} of ${cap(u)} MW`, reserve: 'off by choice', off: 'stopped', mothballed: 'mothballed' }[u.status]}${u.back ? ` until ${brief(u.back)}` : ''}`;
+    odd.map((g) => { const m = el('span', `mark${tint(g[0]) ? '' : ' idle'}`), [u] = g; if (tint(u)) m.style.setProperty('--c', tint(u)); const text = u.turn ? `just ${u.turn}` : `${{ out: 'out', limited: `limited to ${whole(u.low)} of ${cap(u)} MW`, reserve: 'off by choice', off: 'stopped', mothballed: 'mothballed' }[u.status]}${u.back ? ` until ${until(u)}` : ''}`;
       return el('span', 'flag', m, s.units.length > 1 ? `${label(g)} ${text}` : upper(text)); })));
   b.setAttribute('aria-expanded', String(open));
   const gauge = el('span', 'gauge', s.units.map((u) => { const i = el('i', look(u)); i.style.setProperty('--cap', u.cap); i.style.setProperty('--fill', part(u)); return i; })); gauge.setAttribute('aria-hidden', 'true');
@@ -491,7 +496,10 @@ function draw() {
 }
 function join() {
   units = register.units.filter((u) => live.units[u.id]).map((u) => ({ ...u, name: `${u.station} ${u.no}`.trim(), ...live.units[u.id] }));
-  for (const u of units) if (!making(u) && Math.abs(u.mw) < Math.min(5, Math.max(.3, u.cap * .02))) u.mw = 0; // the trickle a stopped unit's meter shows
+  for (const u of units) { // a status waits for a second reading, so the newest one can be ahead of it
+    if (u.mw != null && Math.abs(u.mw) < Math.min(5, Math.max(.3, u.cap * .02))) { if (making(u)) u.turn = 'stopped'; u.mw = 0; } // less than that is the trickle a stopped unit's meter shows
+    else if (u.mw > 0 && !making(u)) Object.assign(u, { status: 'running', turn: 'started', since: null, back: null, full: null });
+  }
   byId = new Map(units.map((u) => [u.id, u]));
   sites = new Map(group(units, (u) => u.site).map((us) => { const [a] = us, owners = [...new Set(us.map((u) => u.owner))].filter(Boolean), fuels = group(us, (u) => u.fuel).sort((a, b) => size(b) - size(a)).map((g) => g[0].fuel);
     return [a.site, { id: a.site, name: a.station, state: a.state, units: us, owners, fuels, cap: Math.round(size(us) * 10) / 10, mw: total(us), net: Math.round(us.reduce((t, u) => t + (u.status === 'charging' ? u.mw : Math.max(0, u.mw || 0)), 0) * 10) / 10,

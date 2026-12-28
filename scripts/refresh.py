@@ -240,10 +240,18 @@ def read_outlook(state, book, now, problems):
     """Keep the newest pre-dispatch, short term and medium term files, fetching only what has changed."""
     def refresh(key, files, run, read):
         if (state.get(key) or {}).get('run') != run: state[key] = {'run': run, 'units': read(files[run])}
+    begins = lambda saved: min((rows[0][0] for rows in saved['units'].values()), default='')
+    ends = lambda saved: max((rows[-1][1] for rows in saved['units'].values()), default='')
     for key, folder, gap in (('pd', 'PDPASA_DUIDAvailability', 25), ('st', 'STPASA_DUIDAvailability', 55)):
         try:
             if now - stamp_time((state.get(key) or {}).get('run', '200001010000')) > dt.timedelta(minutes=gap):
-                files = listing(folder); refresh(key, files, list(files)[-1], lambda url: half_hours(url, book))
+                files, kept, read = listing(folder), state.get(key), lambda url: half_hours(url, book); runs = list(files); refresh(key, files, runs[-1], read)
+                # Early each afternoon the short term file moves on a day, sometimes before the pre-dispatch file does.
+                # Until that one catches up, the run before is used, so that no day goes missing between them.
+                pd = state.get('pd')
+                if key == 'st' and pd and now - stamp_time(pd['run']) < HOUR * 2 and begins(state['st']) > ends(pd):
+                    if kept and begins(kept) <= ends(pd): state['st'] = kept
+                    elif len(runs) > 1: refresh('st', files, runs[-2], read)
         except Exception as e: problems.append(f'{folder}: {e}')
     try:
         if now - moment(state.get('mt_checked', '2000-01-01T00:00+10:00')) > dt.timedelta(minutes=50):
@@ -283,9 +291,13 @@ def timeline(duid, state, now, daily):
     return sorted(parts, key=lambda p: p.start)
 
 
-def label_at(daily, t):
+def day_row(daily, t):
+    """The daily file's entry for the trading day that a moment falls in."""
     d = str((t - HOUR * 4).date())
-    return next((state for a, b, _, state, _ in daily if a <= d < b), '')
+    return next((r for r in daily if r[0] <= d < r[1]), None)
+
+
+def label_at(daily, t): return (day_row(daily, t) or [''] * 5)[3]
 
 
 def usual(daily, t, cap):
@@ -312,12 +324,15 @@ def level(part, u, daily):
 def windows(u, parts, daily, now):
     """Join the timeline into spells of out, limited, in reserve, mothballed and retired."""
     out, edge = [], max((p.end for p in parts if p.exact), default=now)
+    last = day_row(daily, edge - HALF)  # what the daily file has for the last day that the half hours cover
     for p in parts:
         lv, state = level(p, u, daily), label_at(daily, p.start)
+        # The two files' figures differ a little, so a limit that both of them list carries on into the daily one.
+        if lv == 'ok' and p.start == edge and out and out[-1]['level'] == 'limited' and state.startswith('DERATING') and day_row(daily, p.start) is last and abs(p.available - out[-1]['tail']) <= u.cap * .1: lv = 'limited'
         kind, sharp = next((v for k, v in KIND.items() if state.endswith(k)), None), p.exact and p.end < edge
         w = out[-1] if out else None
-        if w and w['level'] == lv and p.start - w['end'] <= HOUR: w.update(end=p.end, exact_end=sharp, low=min(w['low'], p.available), kind=w['kind'] or kind)
-        else: out.append({'unit': u.id, 'level': lv, 'start': p.start, 'end': p.end, 'exact_start': p.exact, 'exact_end': sharp, 'low': p.available, 'kind': kind, 'full': None})
+        if w and w['level'] == lv and p.start - w['end'] <= HOUR: w.update(end=p.end, exact_end=sharp, low=min(w['low'], p.available), tail=p.available, kind=w['kind'] or kind)
+        else: out.append({'unit': u.id, 'level': lv, 'start': p.start, 'end': p.end, 'exact_start': p.exact, 'exact_end': sharp, 'low': p.available, 'tail': p.available, 'kind': kind, 'full': None})
     for a, b in zip(out, out[1:]):
         # A few hours of rising output after a unit returns is part of the return, not a new restriction.
         if a['level'] in ('out', 'reserve') and b['level'] == 'limited' and b['end'] - b['start'] < DAY * 3: a['full'] = b['end']; b['level'] = 'ok'
@@ -326,7 +341,10 @@ def windows(u, parts, daily, now):
         long = w['end'] - w['start']
         if w['level'] == 'ok' or w['level'] == 'limited' and long < HOUR * 2: continue
         if w['level'] == 'reserve' and long < DAY and w['start'] > now: continue
-        w['open'] = w['end'] == end; found.append(w)
+        w['open'] = w['end'] == end
+        # A spell still going where the half hours stop ends there only if the daily file knows about it. Otherwise that is the soonest it could end.
+        w['least'] = not w['open'] and w['end'] == edge and not (last and last[2] is not None and level(Part(edge - HALF, edge, last[2], None, None, False), u, daily) == w['level'])
+        found.append(w)
     return found
 
 
@@ -342,23 +360,30 @@ def follow(state, found, book, now):
     for s in state['spells']: old[s['unit']].append(s)
     state['spells'] = []
     say = lambda s: 'further notice' if not s else f'{moment(s).day} {moment(s):%b}' + ('' if moment(s).year == now.year else f' {moment(s).year}')
+    day = lambda s: s[:10] if s else s
     loud = lambda duid: book[duid].fuel != 'Battery' and book[duid].cap >= 50
     for w in found:
         start, back = written(w['start'], w['exact_start']), None if w['open'] else written(w['end'], w['exact_end'])
-        far, u = back or '9999-12-31', book[w['unit']]
+        far, u, told = back or '9999-12-31', book[w['unit']], '' if w['least'] else back  # '' means no return date yet, only the soonest it could be
         s = next((s for s in old[u.id] if 'used' not in s and s['level'] == w['level'] and s['from'][:10] <= far[:10] and start[:10] <= (s['back'] or '9999-12-31')[:10]), None)
         near, big = w['start'] < now + DAY * 60, w['level'] == 'out' or w['end'] - w['start'] >= DAY
         tell = near and big and loud(u.id) and w['level'] in ('out', 'limited', 'reserve')
         if s is None:
-            new = {'unit': u.id, 'level': w['level'], 'from': start, 'first_seen': iso(now)[:10], 'first_back': back, 'told': back}
+            new = {'unit': u.id, 'level': w['level'], 'from': start, 'first_seen': iso(now)[:10], 'first_back': None, 'told': told}
             if tell and w['level'] != 'reserve' and u.id in state['known']:
                 what = 'outage listed' if w['level'] == 'out' else f"limit of {w['low']:.0f} MW listed"
-                record(state, iso(now), u, f'{what}, {say(start)} ' + (f'to {say(back)}' if back else 'with no end date'))
+                record(state, iso(now), u, f'{what}, {say(start)} ' + ('with no end date' if not back else f'to {say(back)}' + (' or later' if w['least'] else '')))
         else:
             s['used'] = True; new = {k: v for k, v in s.items() if k != 'used'}
             if w['start'] > now: new['from'] = start  # a spell under way keeps the start it was first seen with
-            if (s['told'] or '9999-12-31')[:10] != far[:10] and tell: record(state, iso(now), u, f"return date moved from {say(s['told'])} to {say(back)}"); new['told'] = back
-            elif not near: new['told'] = back
+            if day(s['told']) != day(told):
+                if told == '': text = s['told'] and day(back) > day(s['told']) and f"return date moved from {say(s['told'])} to {say(back)} or later"
+                elif s['told'] == '': text = back and f'return date set for {say(back)}'
+                else: text = f"return date moved from {say(s['told'])} to {say(back)}"
+                if text and tell: record(state, iso(now), u, text)
+                if tell or not text or not near: new['told'] = told
+        if told and not new['first_back'] and new.get('near') != 'before': new['first_back'] = told
+        new['least'] = w['least'] or None
         new.update(back=back, full=w['full'] and iso(w['full']), low=round(w['low']), kind=w['kind'])
         state['spells'].append(new)
     for mine in old.values():
@@ -376,10 +401,10 @@ def status(u, me, parts, spells, daily, now):
     if me.get('on'):
         s = current('limited')
         if not s: return {'status': 'running'}
-        return {'status': 'limited', **took(s, 'back', 'low', 'kind', 'first_back', 'from', 'near'), **({'low': round(here.available)} if here else {})}
+        return {'status': 'limited', **took(s, 'back', 'least', 'low', 'kind', 'first_back', 'from', 'near'), **({'low': round(here.available)} if here else {})}
     if not here: return {'status': 'idle'}
     now_is = level(here, u, daily)
-    if now_is == 'out': return {'status': 'out', **took(current('out') or {}, 'back', 'full', 'kind', 'first_back', 'from', 'near')}
+    if now_is == 'out': return {'status': 'out', **took(current('out') or {}, 'back', 'least', 'full', 'kind', 'first_back', 'from', 'near')}
     if now_is == 'mothballed': return {'status': 'mothballed', **took(current('mothballed') or {}, 'back')}
     offers = lambda p: p.offered if p.exact else p.available >= on_at(u.cap)
     offered = next((p for p in parts if offers(p)), None); waiting = offered and offered.start > now + HALF
@@ -387,6 +412,9 @@ def status(u, me, parts, spells, daily, now):
            'recall': here.recall if here.recall and here.recall < 2400 else None}
     if waiting and u.fuel != 'Battery':
         out['back'] = written(offered.start, offered.exact)
+        # The daily file has no offers in it, so a unit not offered all week is only known to be off until the half hours stop.
+        last = None if offered.exact else day_row(daily, offered.start - HALF)
+        if last and last[2] is not None and last[2] >= on_at(u.cap) and offered.start == max((p.end for p in parts if p.exact), default=None): out['least'] = True; return out
         full = u.fuel == 'Coal' and next((p for p in parts if p.start > offered.start and usual(daily, p.start, u.cap) - p.available < cut_at(u.cap)), None)
         if full and full.start - offered.start < DAY * 3: out['full'] = written(full.start, full.exact)
     return out
