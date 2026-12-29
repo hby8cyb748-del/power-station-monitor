@@ -200,3 +200,32 @@ time_aest,unit,name,event
 2026-12-28T20:30+10:00,MPP_1,Millmerran 1,went offline
 2026-12-28T21:40+10:00,AGLHAL,Hallett,went offline
 2026-12-28T21:59+10:00,CPP_3,Callide C3,"limit of 416 MW listed, 28 Dec to 30 Dec"
+2026-12-29T00:30+10:00,NPS,Newport,went offline
+2026-12-29T00:35+10:00,BARKIPS1,Barker Inlet,went offline
+2026-12-29T01:10+10:00,TORRB4,Torrens Island 4,went offline
+2026-12-29T01:30+10:00,MORTLK12,Mortlake 12,went offline
+2026-12-29T01:55+10:00,MORTLK11,Mortlake 11,went offline
+2026-12-29T07:50+10:00,BARKIPS1,Barker Inlet,back online after 7 hours
+2026-12-29T07:50+10:00,DDPS1,Darling Downs,went offline
+2026-12-29T08:45+10:00,BARKIPS1,Barker Inlet,went offline
+2026-12-29T12:50+10:00,YWPS1,Yallourn W 1,return date moved from 5 Jan 2027 to 7 Jan 2027
+2026-12-29T12:55+10:00,SWAN_E,Swanbank E,back online after 12 days
+2026-12-29T13:00+10:00,BARKIPS1,Barker Inlet,back online after 4 hours
+2026-12-29T13:00+10:00,NPS,Newport,back online after 12 hours
+2026-12-29T13:30+10:00,TNPS1,Tarong North,"limit of 315 MW listed, 29 Dec to 30 Dec"
+2026-12-29T13:30+10:00,WKIEWA1,West Kiewa,return date moved from 12 Jan 2027 to 5 Jan 2027
+2026-12-29T13:30+10:00,WKIEWA1,West Kiewa,"outage listed, 5 Jan 2027 to 6 Jan 2027 or later"
+2026-12-29T13:30+10:00,WKIEWA1,West Kiewa,"limit of 51 MW listed, 6 Jan 2027 to 12 Jan 2027"
+2026-12-29T13:40+10:00,DDPS1,Darling Downs,back online after 6 hours
+2026-12-29T14:12+10:00,YWPS2,Yallourn W 2,return date moved from 4 Jan 2027 to 3 Jan 2027
+2026-12-29T15:04+10:00,GSTONE6,Gladstone 6,return date moved from 30 Dec to 31 Dec
+2026-12-29T15:04+10:00,MPP_1,Millmerran 1,return date moved from 29 Dec to 30 Dec
+2026-12-29T15:15+10:00,GSTONE6,Gladstone 6,return date moved from 31 Dec to 6 Jan 2027 or later
+2026-12-29T15:15+10:00,GSTONE3,Gladstone 3,"limit of 215 MW listed, 2 Jan 2027 to 6 Jan 2027 or later"
+2026-12-29T16:19+10:00,GSTONE3,Gladstone 3,return date set for 9 Jan 2027
+2026-12-29T16:19+10:00,GSTONE6,Gladstone 6,return date set for 9 Jan 2027
+2026-12-29T16:30+10:00,MORTLK11,Mortlake 11,back online after 15 hours
+2026-12-29T16:40+10:00,BARKIPS1,Barker Inlet,went offline
+2026-12-29T20:30+10:00,MORTLK11,Mortlake 11,went offline
+2026-12-29T20:40+10:00,NPS,Newport,went offline
+2026-12-30T00:09+10:00,GSTONE1,Gladstone 1,"limit of 230 MW listed, 31 Dec to 9 Jan 2027"
