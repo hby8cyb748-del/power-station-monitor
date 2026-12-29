@@ -4,11 +4,17 @@ A live web page showing every generator and battery that AEMO meters in NSW, Que
 
 **Page:** https://hby8cyb748-del.github.io/power-station-monitor/
 
+## Reading it
+
+Everything is grey while it runs normally. Colour means something is up: red for an outage that wasn't planned, amber for limited. Any of your units that is out or limited gets a lit window at the top of the dashboard with the date it's due back. For a planned outage the window is white. A window that has just come on flashes.
+
+Choose a unit anywhere on the page to see its last 24 hours, its outages and what has changed. **Bars** and **Table** show the same units either way, and the page remembers which you used last.
+
 ## Favourites
 
-Open **All generators** and tap a star. A station's star takes in all its units. Open a station to choose single units. Favourites are saved in the browser, so each device has its own. **Copy link for another device** on the dashboard makes a link that carries them across.
+Open **All generators** and tap a star. A station's star takes in all its units. Open a station and pick a unit to star just that one. Favourites are saved in the browser, so each device has its own. **Copy link for another device**, under the bars on the dashboard, makes a link that carries them across.
 
-Until someone chooses, the dashboard shows Bayswater, Eraring, Vales Point, Mt Piper, Callide, Kogan Creek, Millmerran, Swanbank E and Wivenhoe. A note above them points to the full list until it has been opened once.
+Until someone chooses, the dashboard shows Bayswater, Eraring, Vales Point, Mt Piper, Callide, Kogan Creek, Millmerran, Swanbank E and Wivenhoe. A note points to the full list until it has been opened once.
 
 ## How it stays current
 
@@ -49,7 +55,7 @@ Once a day, the day's starts, stops and moved return dates are added to `history
 
 ## Change it
 
-- **Page:** everything is in `index.html`. A page that is already open loads the new version when you come back to it. The favourites to start with are in `FIRST`, near the top of its script.
+- **Page:** everything is in `index.html`. Its colours are at the top, in `:root`, once for light and once for dark. A page that is already open loads the new version when you come back to it. The favourites to start with are in `FIRST`, near the top of its script.
 - **Names:** new generators appear by themselves. To fix a name that AEMO's register has wrong, add it to `STATION_NAMES` in `scripts/refresh.py` and raise `READER` by one.
 - **Tests:** `python3 -m unittest discover tests`
 - **Trying things out:** changes pushed to a branch called `next` are tested and run once, and saved to `data-next` instead of `data`.
