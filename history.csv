@@ -229,3 +229,17 @@ time_aest,unit,name,event
 2026-12-29T20:30+10:00,MORTLK11,Mortlake 11,went offline
 2026-12-29T20:40+10:00,NPS,Newport,went offline
 2026-12-30T00:09+10:00,GSTONE1,Gladstone 1,"limit of 230 MW listed, 31 Dec to 9 Jan 2027"
+2026-12-30T01:02+10:00,MPP_1,Millmerran 1,"outage listed, 30 Dec to 30 Dec"
+2026-12-30T01:40+10:00,MPP_1,Millmerran 1,back online after 29 hours
+2026-12-30T08:57+10:00,GSTONE3,Gladstone 3,"outage listed, 30 Dec to 30 Dec"
+2026-12-30T09:25+10:00,ER03,Eraring 3,went offline
+2026-12-30T09:29+10:00,ER02,Eraring 2,return date moved from 30 Dec to 31 Dec
+2026-12-30T09:30+10:00,BARKIPS1,Barker Inlet,back online after 17 hours
+2026-12-30T14:56+10:00,GSTONE3,Gladstone 3,return date moved from 30 Dec to 31 Dec
+2026-12-30T17:40+10:00,BARKIPS1,Barker Inlet,went offline
+2026-12-30T19:10+10:00,BARKIPS1,Barker Inlet,back online after 2 hours
+2026-12-30T20:13+10:00,KPP_1,Kogan Creek,return date moved from 28 Jan 2027 to 1 Jan 2027
+2026-12-30T20:13+10:00,KPP_1,Kogan Creek,"limit of 320 MW listed, 7 Jan 2027 to 28 Jan 2027"
+2026-12-30T20:50+10:00,ER02,Eraring 2,went offline
+2026-12-30T21:06+10:00,KPP_1,Kogan Creek,return date moved from 1 Jan 2027 to 28 Jan 2027
+2026-12-30T21:27+10:00,ER02,Eraring 2,"outage listed, 30 Dec to 31 Dec"
