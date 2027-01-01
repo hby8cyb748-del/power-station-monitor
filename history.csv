@@ -260,3 +260,16 @@ time_aest,unit,name,event
 2026-12-31T19:27+10:00,MSTUART3,Mt Stuart 3,"outage listed, 31 Dec to 31 Dec"
 2026-12-31T19:40+10:00,BARKIPS1,Barker Inlet,back online after 13 hours
 2026-12-31T21:33+10:00,GSTONE3,Gladstone 3,"outage listed, 31 Dec to 1 Jan 2027"
+2027-01-01T05:40+10:00,BARKIPS1,Barker Inlet,went offline
+2027-01-01T06:50+10:00,DDPS1,Darling Downs,went offline
+2027-01-01T10:17+10:00,GSTONE4,Gladstone 4,return date set for 5 Jan
+2027-01-01T10:17+10:00,GSTONE4,Gladstone 4,"outage listed, 5 Jan to 8 Jan or later"
+2027-01-01T12:05+10:00,BARKIPS1,Barker Inlet,back online after 6 hours
+2027-01-01T12:33+10:00,GSTONE4,Gladstone 4,return date set for 8 Jan
+2027-01-01T13:25+10:00,BRAEMAR5,Braemar 2 5,return date set for 8 Jan
+2027-01-01T13:25+10:00,WKIEWA1,West Kiewa,return date set for 8 Jan
+2027-01-01T16:10+10:00,BARKIPS1,Barker Inlet,went offline
+2027-01-01T18:28+10:00,ER01,Eraring 1,"limit of 630 MW listed, 1 Jan to 3 Jan"
+2027-01-01T18:40+10:00,BARKIPS1,Barker Inlet,back online after 2 hours
+2027-01-01T19:10+10:00,ER04,Eraring 4,return date moved from 5 Jan to 4 Jan
+2027-01-01T21:15+10:00,ER04,Eraring 4,return date moved from 4 Jan to 3 Jan
